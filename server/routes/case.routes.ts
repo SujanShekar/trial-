@@ -1,17 +1,92 @@
-import { Router } from 'express';
+import crypto from 'crypto';
+import { Router, Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { prisma } from '../db';
 import { sendError, sanitizeData } from '../utils';
-import { requireRole } from '../middleware/requireRole';
 import { findDuplicate } from '../lib/uniqueness';
-import { enqueue } from '../services/biometricQueue';
-import { deleteDogBiometrics } from '../services/biometrics';
+import { registerDog, VideoStreamInput } from '../services/biometrics';
+
+const biometricsEnabled = () => process.env.BIOMETRIC_ENABLED === 'true';
 
 const stripBiometricFields = (data: any) => {
-  const { biometricStatus, biometricMetadata, biometricError, biometricAttempts, biometricUpdatedAt, ...safe } = data;
+  const {
+    biometricStatus,
+    biometricMetadata,
+    biometricError,
+    biometricAttempts,
+    biometricUpdatedAt,
+    hasNoseVector,
+    hasBodyVector,
+    reuploadAllowed,
+    animalType,
+    videoUrl,
+    noseVideoUrl,
+    bodyVideoUrl,
+    ...safe
+  } = data;
   return safe;
 };
 
+export const computeReuploadAllowed = (record: any): boolean => {
+  const meta = (record?.biometricMetadata as Record<string, any> | null) ?? {};
+  return Boolean(
+    record?.hasNoseVector &&
+      record?.hasBodyVector &&
+      meta.nose_blurry_fallback_used === true &&
+      meta.body_blurry_fallback_used === true
+  );
+};
+
+export const enrichCase = <T extends Record<string, any>>(record: T) => ({
+  ...record,
+  hasNoseVector: Boolean(record.hasNoseVector),
+  hasBodyVector: Boolean(record.hasBodyVector),
+  reuploadAllowed: computeReuploadAllowed(record),
+});
+
+const resolveAnimalType = (body: any, fallbackTitle?: string): string => {
+  if (typeof body?.animalType === 'string' && body.animalType.trim()) {
+    return body.animalType.trim();
+  }
+  const title = typeof body?.title === 'string' && body.title.trim() ? body.title : fallbackTitle || '';
+  return title.split(' - ')[0]?.replace(/\s+Rescue$/i, '').trim() || '';
+};
+
+const isDogAnimalType = (body: any, fallbackTitle?: string): boolean =>
+  resolveAnimalType(body, fallbackTitle).toLowerCase() === 'dog';
+
+const videoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 300 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype.startsWith('video/')),
+});
+
+const parseOptionalCaseVideos = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.is('multipart/form-data')) return next();
+  videoUpload.fields([
+    { name: 'nose_video', maxCount: 1 },
+    { name: 'body_video', maxCount: 1 },
+  ])(req, res, (err: any) => {
+    if (err) {
+      return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+        error: err.code === 'LIMIT_FILE_SIZE' ? 'Video must be 300MB or smaller' : 'Invalid video upload',
+      });
+    }
+    next();
+  });
+};
+
+const toVideoInput = (file?: Express.Multer.File): VideoStreamInput | undefined =>
+  file
+    ? {
+        buffer: file.buffer,
+        mimetype: file.mimetype || 'video/mp4',
+        originalname: file.originalname || 'video.mp4',
+      }
+    : undefined;
+
 const router = Router();
+
 // --- Cases with Pagination & Filtering ---
 router.get('/', async (req, res) => {
   try {
@@ -43,13 +118,13 @@ router.get('/', async (req, res) => {
     if (year !== 'All' || month !== 'All') {
       const filterYear = year !== 'All' ? parseInt(year) : new Date().getFullYear();
       const filterMonth = month !== 'All' ? parseInt(month) - 1 : 0;
-      
+
       const startDate = new Date(filterYear, month !== 'All' ? filterMonth : 0, 1);
       const endDate = new Date(filterYear, month !== 'All' ? filterMonth + 1 : 12, 0, 23, 59, 59);
-      
+
       where.createdAt = {
         gte: startDate,
-        lte: endDate
+        lte: endDate,
       };
     }
 
@@ -94,13 +169,13 @@ router.get('/', async (req, res) => {
     ]);
 
     res.json({
-      data,
+      data: data.map(enrichCase),
       metadata: {
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit)
-      }
+        totalPages: Math.ceil(total / limit),
+      },
     });
   } catch (error) {
     sendError(res, error, 'Failed to fetch cases');
@@ -108,14 +183,6 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/export', async (req, res) => {
-
-  // if (!isAdmin(req)) {
-  //   return res.status(403).json({
-  //     error: 'Access denied. Admins only.'
-  //   });
-  // }
-
-
   try {
     const range = String(req.query.range || 'all').toLowerCase();
     const now = new Date();
@@ -133,9 +200,9 @@ router.get('/export', async (req, res) => {
     const cases = await prisma.case.findMany({
       where: start ? { createdAt: { gte: start } } : undefined,
       include: { reporter: true, clinicalEntries: true },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     });
-    res.json(cases);
+    res.json(cases.map(enrichCase));
   } catch (error) {
     sendError(res, error, 'Failed to export cases');
   }
@@ -160,19 +227,13 @@ router.get('/next-number', async (_req, res) => {
 });
 
 router.get('/:id', async (req, res) => {
-
-  // if (!isAdmin(req)) {
-  //   return res.status(403).json({
-  //     error: 'Access denied. Admins only.'
-  //   });
-  // }
   try {
     const caseItem = await prisma.case.findUnique({
       where: { id: req.params.id },
-      include: { clinicalEntries: true, reporter: true }
+      include: { clinicalEntries: true, reporter: true },
     });
     if (caseItem) {
-      res.json(caseItem);
+      res.json(enrichCase(caseItem));
     } else {
       res.status(404).json({ error: 'Case not found' });
     }
@@ -181,29 +242,72 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', parseOptionalCaseVideos, async (req, res) => {
   try {
-    const { videoUrl, noseVideoUrl, bodyVideoUrl, caseNumber, ...caseData } = stripBiometricFields(sanitizeData(req.body));
+    const { caseNumber, ...caseData } = stripBiometricFields(sanitizeData(req.body));
     if (typeof caseNumber !== 'string' || !caseNumber.trim()) {
       return res.status(400).json({ error: 'Case number is required' });
     }
     const trimmedCaseNumber = caseNumber.trim();
-    const existing = await prisma.case.findMany({ where: { OR: [{ caseNumber: { equals: trimmedCaseNumber, mode: 'insensitive' } }, { caseNumber: { startsWith: trimmedCaseNumber.slice(0, 4), mode: 'insensitive' } }] }, select: { id: true, caseNumber: true } });
-    const duplicate = findDuplicate(trimmedCaseNumber, (existing ?? []).flatMap(item => item.caseNumber ? [item.caseNumber] : []));
+    const existing = await prisma.case.findMany({
+      where: {
+        OR: [
+          { caseNumber: { equals: trimmedCaseNumber, mode: 'insensitive' } },
+          { caseNumber: { startsWith: trimmedCaseNumber.slice(0, 4), mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, caseNumber: true },
+    });
+    const duplicate = findDuplicate(
+      trimmedCaseNumber,
+      (existing ?? []).flatMap(item => (item.caseNumber ? [item.caseNumber] : []))
+    );
     if (duplicate) return res.status(409).json({ error: 'Case number already exists' });
+
+    const files = (req.files as Record<string, Express.Multer.File[]> | undefined) || {};
+    const noseFile = files.nose_video?.[0];
+    const bodyFile = files.body_video?.[0];
+    const isDog = isDogAnimalType(req.body);
+
+    if ((noseFile || bodyFile) && !isDog) {
+      return res.status(400).json({ error: 'Biometric enrollment is only available for dogs' });
+    }
+
+    const caseId = crypto.randomUUID();
+    let biometricPatch: Record<string, any> = {};
+
+    if (biometricsEnabled() && isDog && (noseFile || bodyFile)) {
+      const reg = await registerDog(caseId, {
+        noseVideo: toVideoInput(noseFile),
+        bodyVideo: toVideoInput(bodyFile),
+      });
+      if (!reg.ok) {
+        const failure = reg as { ok: false; error: string; streamErrors?: { nose?: string; body?: string } };
+        return res.status(422).json({
+          error: failure.error,
+          errors: failure.streamErrors || {},
+        });
+      }
+      const hasNoseVector = Boolean(reg.data.has_nose_stream);
+      const hasBodyVector = Boolean(reg.data.has_body_stream);
+      biometricPatch = {
+        hasNoseVector,
+        hasBodyVector,
+        biometricStatus: hasNoseVector || hasBodyVector ? 'enrolled' : 'none',
+        biometricMetadata: reg.data as any,
+        biometricUpdatedAt: new Date(),
+      };
+    }
 
     const newCase = await prisma.case.create({
       data: {
+        id: caseId,
         ...caseData,
         caseNumber: trimmedCaseNumber,
-        ...(typeof videoUrl === 'string' && videoUrl ? { videoUrl } : {})
-        ,...(typeof noseVideoUrl === 'string' && noseVideoUrl ? { noseVideoUrl } : {})
-        ,...(typeof bodyVideoUrl === 'string' && bodyVideoUrl ? { bodyVideoUrl } : {})
-      }
+        ...biometricPatch,
+      },
     });
-    if (noseVideoUrl || bodyVideoUrl) { void enqueue(newCase.id).catch(() => console.error(`[biometrics] enqueue failed for ${newCase.id}`)); }
-    res.status(201).json(newCase);
-
+    res.status(201).json(enrichCase(newCase));
   } catch (error: any) {
     if (error?.code === 'P2002') return res.status(409).json({ error: 'Case number already exists' });
     console.error(error);
@@ -211,48 +315,89 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.patch('/:id', async (req, res) => {
-
-  // if (!isAdmin(req)) {
-  //   return res.status(403).json({
-  //     error: 'Access denied. Admins only.'
-  //   });
-  // }
-
+router.patch('/:id', parseOptionalCaseVideos, async (req, res) => {
   try {
+    const existingCase = await prisma.case.findUnique({ where: { id: req.params.id } });
+    if (!existingCase) {
+      return res.status(404).json({ error: 'Case not found' });
+    }
+
     const data = stripBiometricFields(sanitizeData(req.body));
-    const biometricVideoChanged = data.noseVideoUrl !== undefined || data.bodyVideoUrl !== undefined;
     if (data.caseNumber !== undefined) {
       if (typeof data.caseNumber !== 'string' || !data.caseNumber.trim()) {
         return res.status(400).json({ error: 'Case number is required' });
       }
       data.caseNumber = data.caseNumber.trim();
-      const existing = await prisma.case.findMany({ where: { OR: [{ caseNumber: { equals: data.caseNumber, mode: 'insensitive' } }, { caseNumber: { startsWith: data.caseNumber.slice(0, 4), mode: 'insensitive' } }] }, select: { id: true, caseNumber: true } });
-      const duplicate = findDuplicate(data.caseNumber, (existing ?? []).filter(item => item.id !== req.params.id).flatMap(item => item.caseNumber ? [item.caseNumber] : []));
+      const existing = await prisma.case.findMany({
+        where: {
+          OR: [
+            { caseNumber: { equals: data.caseNumber, mode: 'insensitive' } },
+            { caseNumber: { startsWith: data.caseNumber.slice(0, 4), mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, caseNumber: true },
+      });
+      const duplicate = findDuplicate(
+        data.caseNumber,
+        (existing ?? []).filter(item => item.id !== req.params.id).flatMap(item => (item.caseNumber ? [item.caseNumber] : []))
+      );
       if (duplicate) return res.status(409).json({ error: 'Case number already exists' });
     }
+
+    const files = (req.files as Record<string, Express.Multer.File[]> | undefined) || {};
+    const noseFile = files.nose_video?.[0];
+    const bodyFile = files.body_video?.[0];
+    const isDog = isDogAnimalType(req.body, existingCase.title);
+
+    if ((noseFile || bodyFile) && !isDog) {
+      return res.status(400).json({ error: 'Biometric enrollment is only available for dogs' });
+    }
+
+    let biometricPatch: Record<string, any> = {};
+
+    if (biometricsEnabled() && isDog && (noseFile || bodyFile)) {
+      const reuploadAllowed = computeReuploadAllowed(existingCase);
+      if (
+        (noseFile && existingCase.hasNoseVector && !reuploadAllowed) ||
+        (bodyFile && existingCase.hasBodyVector && !reuploadAllowed)
+      ) {
+        return res.status(409).json({ error: 'vectors already stored' });
+      }
+
+      const reg = await registerDog(existingCase.id, {
+        noseVideo: toVideoInput(noseFile),
+        bodyVideo: toVideoInput(bodyFile),
+      });
+      if (!reg.ok) {
+        const failure = reg as { ok: false; error: string; streamErrors?: { nose?: string; body?: string } };
+        return res.status(422).json({
+          error: failure.error,
+          errors: failure.streamErrors || {},
+        });
+      }
+
+      const nextHasNose = existingCase.hasNoseVector || Boolean(reg.data.has_nose_stream);
+      const nextHasBody = existingCase.hasBodyVector || Boolean(reg.data.has_body_stream);
+      biometricPatch = {
+        hasNoseVector: nextHasNose,
+        hasBodyVector: nextHasBody,
+        biometricStatus: nextHasNose || nextHasBody ? 'enrolled' : 'none',
+        biometricMetadata: reg.data as any,
+        biometricUpdatedAt: new Date(),
+      };
+    }
+
     const updatedCase = await prisma.case.update({
       where: { id: req.params.id },
-      data
+      data: {
+        ...data,
+        ...biometricPatch,
+      },
     });
-    if (biometricVideoChanged) void enqueue(updatedCase.id).catch(() => console.error(`[biometrics] enqueue failed for ${updatedCase.id}`));
-    res.json(updatedCase);
+    res.json(enrichCase(updatedCase));
   } catch (error: any) {
     if (error?.code === 'P2002') return res.status(409).json({ error: 'Case number already exists' });
     sendError(res, error, 'Failed to update case');
-  }
-});
-
-router.delete('/:id', requireRole(['Admin']), async (req, res) => {
-  try {
-    await prisma.$transaction([
-      prisma.clinicalEntry.deleteMany({ where: { caseId: req.params.id } }),
-      prisma.case.delete({ where: { id: req.params.id } }),
-    ]);
-    void deleteDogBiometrics(req.params.id);
-    res.status(204).send();
-  } catch (error) {
-    sendError(res, error, 'Unable to delete this case and its clinical history');
   }
 });
 

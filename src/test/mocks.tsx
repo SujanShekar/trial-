@@ -38,7 +38,6 @@ export const mockAppContext = {
   deleteMedicineUsage: jest.fn(),
   deleteStaff: jest.fn(),
   deleteAnimal: jest.fn(),
-  deleteCase: jest.fn(),
   deleteClinicalEntry: jest.fn(),
   deleteDeclaration: jest.fn(),
   addDonation: jest.fn(),

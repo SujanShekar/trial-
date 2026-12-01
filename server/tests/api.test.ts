@@ -43,9 +43,10 @@ describe('General API Endpoints', () => {
 
     expect(res.status).toBe(201);
     
-    // Check that prisma.case.create was called with SANITIZED data
+    // Check that prisma.case.create was called with SANITIZED data + upfront UUID
     expect(prismaMock.case.create).toHaveBeenCalledWith({
       data: {
+        id: expect.any(String),
         caseNumber: 'PFA-2026-001',
         title: 'Injury Case',
         description: 'Limping dog',
@@ -65,8 +66,8 @@ describe('General API Endpoints', () => {
     expect(res.status).toBe(201);
   });
 
-  it('should store an optional scene video URL when creating a case', async () => {
-    prismaMock.case.create.mockResolvedValue({ id: 'uuid-video', caseNumber: 'PFA-2026-003', videoUrl: '/uploads/scene.mp4' } as any);
+  it('should ignore legacy videoUrl fields when creating a case', async () => {
+    prismaMock.case.create.mockResolvedValue({ id: 'uuid-video', caseNumber: 'PFA-2026-003' } as any);
 
     const res = await request(app)
       .post('/api/cases')
@@ -75,7 +76,7 @@ describe('General API Endpoints', () => {
 
     expect(res.status).toBe(201);
     expect(prismaMock.case.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ videoUrl: '/uploads/scene.mp4' })
+      data: expect.not.objectContaining({ videoUrl: '/uploads/scene.mp4' })
     });
   });
 
