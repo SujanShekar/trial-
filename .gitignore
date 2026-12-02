@@ -25,8 +25,7 @@ dist-ssr
 .env
 /public
 
-# Python biometric service weights, runtime gallery, and cache
-vidog_pure_cosine_similarity/checkpoints/
+# Python biometric service runtime gallery and cache
 vidog_pure_cosine_similarity/data/
 __pycache__/
 *.pyc

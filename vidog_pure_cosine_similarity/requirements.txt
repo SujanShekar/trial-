@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+torch
+torchvision
+timm
+opencv-python
+onnxruntime
+numpy
+pillow

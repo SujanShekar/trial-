@@ -69,12 +69,3 @@ jest.mock('../context/NotificationContext', () => ({
   useNotification: () => mockNotificationContext,
   NotificationProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    getGenerativeModel: jest.fn().mockReturnValue({
-      generateContent: jest.fn().mockResolvedValue({ response: { text: () => 'Mocked text' } }),
-    }),
-  })),
-  Type: {},
-}));

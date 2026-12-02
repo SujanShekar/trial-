@@ -92,11 +92,12 @@ migrations and regenerate Prisma.
 
 ```powershell
 cd vidog_pure_cosine_similarity
+pip install -r requirements.txt
 $env:ADMIN_DELETE_TOKEN="local-dev-secret-123"
 uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-> Requires `fastapi`, `uvicorn`, `torch`, `torchvision`, `timm`, `opencv-python`, `onnxruntime`, and `python-multipart` installed in Python, plus `BIOMETRIC_ENABLED=true`, `BIOMETRIC_SERVICE_URL=http://127.0.0.1:8000`, and matching `ADMIN_DELETE_TOKEN` in `.env`.
+> Uses `.env` settings `BIOMETRIC_ENABLED=true`, `BIOMETRIC_SERVICE_URL=http://127.0.0.1:8000`, and matching `ADMIN_DELETE_TOKEN`.
 
 2. **Start the Portal** (in Terminal 2, from the project root):
 
