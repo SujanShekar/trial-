@@ -24,3 +24,8 @@ dist-ssr
 *.sw?
 .env
 /public
+
+# Python biometric service runtime gallery and cache
+vidog_pure_cosine_similarity/data/
+__pycache__/
+*.pyc

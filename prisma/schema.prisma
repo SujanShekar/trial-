@@ -77,6 +77,8 @@ model Case {
   bodyVideoUrl String?    @map("body_video_url")
   biometricStatus String  @default("none") @map("biometric_status")
   biometricMetadata Json? @map("biometric_metadata")
+  hasNoseVector Boolean @default(false) @map("has_nose_vector")
+  hasBodyVector Boolean @default(false) @map("has_body_vector")
   biometricError String?  @map("biometric_error")
   biometricAttempts Int   @default(0) @map("biometric_attempts")
   biometricUpdatedAt DateTime? @map("biometric_updated_at")

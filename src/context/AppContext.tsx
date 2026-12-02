@@ -48,8 +48,8 @@ interface AppContextType {
   // Actions
   addAnimal: (animal: Animal) => void;
   updateAnimal: (animal: Animal) => void;
-  addCase: (newCase: Case) => Promise<Case | null>;
-  updateCase: (updatedCase: Case) => Promise<Case | null>;
+  addCase: (newCase: Case, options?: CaseSubmitOptions) => Promise<Case | null>;
+  updateCase: (updatedCase: Case, options?: CaseSubmitOptions) => Promise<Case | null>;
   addClinicalEntry: (entry: ClinicalEntry) => void;
   updateClinicalEntry: (entry: ClinicalEntry) => void;
   addWildlifeCase: (newCase: WildlifeCase) => void;
@@ -67,7 +67,6 @@ interface AppContextType {
   deleteMedicineUsage: (id: string) => void;
   deleteStaff: (id: string) => void;
   deleteAnimal: (id: string) => void;
-  deleteCase: (id: string) => Promise<boolean>;
   deleteClinicalEntry: (id: string) => Promise<boolean>;
   deleteDeclaration: (id: string) => void;
   addDonation: (donation: Donation) => void;
@@ -83,6 +82,19 @@ interface AppContextType {
   addMedicineUsage: (usage: MedicineUsage) => void;
   addStaff: (member: StaffMember) => void;
   updateStaff: (member: StaffMember) => void;
+}
+
+export interface CaseSubmitError {
+  status: number;
+  error: string;
+  errors?: { nose?: string; body?: string };
+}
+
+export interface CaseSubmitOptions {
+  noseVideo?: File | null;
+  bodyVideo?: File | null;
+  animalType?: string;
+  onError?: (err: CaseSubmitError) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -267,44 +279,83 @@ export const AppProvider: React.FC<{
     );
   };
 
-  const addCase = async (newCase: Case) => {
+  const buildCaseRequest = (
+    payload: Record<string, any>,
+    options?: CaseSubmitOptions
+  ): RequestInit => {
+    if (options?.noseVideo || options?.bodyVideo) {
+      const form = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          form.append(key, String(value));
+        }
+      });
+      if (options.animalType) form.append('animalType', options.animalType);
+      if (options.noseVideo) form.append('nose_video', options.noseVideo);
+      if (options.bodyVideo) form.append('body_video', options.bodyVideo);
+      return { body: form };
+    }
+    return {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(options?.animalType ? { ...payload, animalType: options.animalType } : payload),
+    };
+  };
+
+  const submitCaseRequest = async (
+    url: string,
+    method: 'POST' | 'PATCH',
+    payload: Record<string, any>,
+    successMsg: string,
+    onSuccess: (saved: Case) => void,
+    options?: CaseSubmitOptions
+  ): Promise<Case | null> => {
+    try {
+      const init = buildCaseRequest(payload, options);
+      const response = await apiFetch(url, { method, ...init });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({} as Record<string, any>));
+        const errInfo: CaseSubmitError = {
+          status: response.status,
+          error: body.error || 'Operation failed',
+          errors: body.errors,
+        };
+        options?.onError?.(errInfo);
+        notify(errInfo.error, 'error');
+        return null;
+      }
+      const saved = (await response.json()) as Case;
+      onSuccess(saved);
+      notify(successMsg, 'success');
+      return saved;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Network error';
+      options?.onError?.({ status: 500, error: message });
+      notify(message, 'error');
+      return null;
+    }
+  };
+
+  const addCase = async (newCase: Case, options?: CaseSubmitOptions) => {
     const { id, ...data } = newCase;
-    return await handleRequest(
-      "/api/cases",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      },
-      "Case created",
+    return submitCaseRequest(
+      '/api/cases',
+      'POST',
+      data,
+      'Case created',
       (saved) => setCases((prev) => [saved, ...prev]),
-      true,
-    ) as Case | null;
-  };
-
-  const updateCase = async (updatedCase: Case) => {
-    return await handleRequest(
-      `/api/cases/${updatedCase.id}`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updatedCase),
-      },
-      "Case updated",
-      (saved) =>
-        setCases((prev) => prev.map((c) => (c.id === saved.id ? saved : c))),
-      true,
-    ) as Case | null;
-  };
-
-  const deleteCase = async (id: string) => {
-    const result = await handleRequest(
-      `/api/cases/${id}`,
-      { method: "DELETE" },
-      "Case removed",
-      () => setCases((prev) => prev.filter((c) => c.id !== id)),
+      options
     );
-    return result !== null;
+  };
+
+  const updateCase = async (updatedCase: Case, options?: CaseSubmitOptions) => {
+    return submitCaseRequest(
+      `/api/cases/${updatedCase.id}`,
+      'PATCH',
+      updatedCase,
+      'Case updated',
+      (saved) => setCases((prev) => prev.map((c) => (c.id === saved.id ? saved : c))),
+      options
+    );
   };
 
   const addClinicalEntry = async (entry: ClinicalEntry) => {
@@ -763,7 +814,6 @@ export const AppProvider: React.FC<{
         deleteMedicineUsage,
         deleteStaff,
         deleteAnimal,
-        deleteCase,
         deleteClinicalEntry,
         deleteDeclaration,
         addDonation,

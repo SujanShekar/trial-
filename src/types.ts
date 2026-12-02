@@ -54,8 +54,11 @@ export interface Case {
   videoUrl?: string;
   noseVideoUrl?: string;
   bodyVideoUrl?: string;
-  biometricStatus?: 'none' | 'pending' | 'processing' | 'enrolled' | 'failed';
-  biometricMetadata?: Record<string, unknown>;
+  biometricStatus?: 'none' | 'enrolled';
+  hasNoseVector?: boolean;
+  hasBodyVector?: boolean;
+  reuploadAllowed?: boolean;
+  biometricMetadata?: Record<string, any>;
   biometricError?: string;
   biometricAttempts?: number;
   biometricUpdatedAt?: string;

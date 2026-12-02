@@ -38,7 +38,6 @@ export const mockAppContext = {
   deleteMedicineUsage: jest.fn(),
   deleteStaff: jest.fn(),
   deleteAnimal: jest.fn(),
-  deleteCase: jest.fn(),
   deleteClinicalEntry: jest.fn(),
   deleteDeclaration: jest.fn(),
   addDonation: jest.fn(),
@@ -69,13 +68,4 @@ jest.mock('../context/AppContext', () => ({
 jest.mock('../context/NotificationContext', () => ({
   useNotification: () => mockNotificationContext,
   NotificationProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
-
-jest.mock('@google/genai', () => ({
-  GoogleGenAI: jest.fn().mockImplementation(() => ({
-    getGenerativeModel: jest.fn().mockReturnValue({
-      generateContent: jest.fn().mockResolvedValue({ response: { text: () => 'Mocked text' } }),
-    }),
-  })),
-  Type: {},
 }));

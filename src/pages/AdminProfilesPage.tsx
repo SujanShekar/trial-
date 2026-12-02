@@ -68,13 +68,6 @@ const AdminProfilesPage: React.FC = () => {
     }).catch(error => setBiometricMessage(error.message));
   }, []);
 
-  const reEnroll = async () => {
-    if (!window.confirm('Re-enroll all existing cases with biometric videos?')) return;
-    const response = await apiFetch('/api/biometrics/re-enroll-all', { method: 'POST' });
-    const data = await response.json().catch(() => ({}));
-    setBiometricMessage(response.ok ? `${data.queued || 0} cases queued for enrollment.` : data.error || 'Unable to queue enrollment.');
-  };
-
   const filteredProfiles = useMemo(() => {
     const query = search.toLowerCase();
 
@@ -285,9 +278,8 @@ const AdminProfilesPage: React.FC = () => {
       <section className="rounded-3xl border bg-white p-5 sm:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 className="text-lg font-black">Biometric service</h2><p className="text-sm text-slate-500">{biometricMessage || (!biometrics ? 'Checking service…' : !biometrics.enabled ? 'Biometric enrollment is disabled.' : biometrics.serviceUp ? 'Service is online.' : 'Service is unavailable.')}</p></div>
-          <button type="button" disabled={!biometrics?.enabled} onClick={reEnroll} className="min-h-11 rounded-xl bg-[#005F54] px-4 py-3 text-xs font-black uppercase tracking-wider text-white disabled:cursor-not-allowed disabled:opacity-50">Re-enroll all existing cases</button>
         </div>
-        {biometrics && <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">{['none','pending','processing','enrolled','failed'].map(status => <div key={status} className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-500">{status}</p><p className="text-xl font-black">{biometrics.counts[status] || 0}</p></div>)}</div>}
+        {biometrics && <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-2">{['none','enrolled'].map(status => <div key={status} className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-500">{status}</p><p className="text-xl font-black">{biometrics.counts[status] || 0}</p></div>)}</div>}
       </section>
 
       {/* FORM */}

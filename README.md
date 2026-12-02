@@ -5,6 +5,7 @@ A comprehensive portal for managing animal rescues, clinical cases, wildlife, in
 ## Features
 
 - **Rescue Management**: Track cases from reporting to clinical recovery.
+- **Dog Biometric Identification**: Synchronous nose & body video enrollment during dog intake/edit and photo-based dog matching (`Nose` / `Body`) via the local FastAPI biometric engine.
 - **Wildlife Portal**: Specialized tracking for avian and exotic rescues.
 - **Inventory & Medical**: Real-time stock tracking for medicines and housekeeping supplies.
 - **ABC (Animal Birth Control)**: Manage sterilization programs and records.
@@ -16,6 +17,7 @@ A comprehensive portal for managing animal rescues, clinical cases, wildlife, in
 
 - **Frontend**: React 18, Vite, Tailwind CSS, Lucide Icons, Framer Motion.
 - **Backend**: Node.js (Express), Prisma ORM, PostgreSQL.
+- **Biometrics Service**: Python (FastAPI, Uvicorn), PyTorch (`DNNetV3`), OpenCV, ONNX Runtime (`nose_detector.onnx`).
 - **Testing**: Jest, Supertest, React Testing Library.
 
 ## Getting Started
@@ -24,6 +26,7 @@ A comprehensive portal for managing animal rescues, clinical cases, wildlife, in
 
 - Node.js (v18+)
 - PostgreSQL database
+- Python 3.11+ (for the local dog biometrics service in `vidog_pure_cosine_similarity/`)
 
 ### Database Setup
 
@@ -85,7 +88,18 @@ migrations and regenerate Prisma.
 
 ### Development
 
-Run the development server:
+1. **Start the Python Biometrics Service** (in Terminal 1, from `vidog_pure_cosine_similarity/`):
+
+```powershell
+cd vidog_pure_cosine_similarity
+pip install -r requirements.txt
+$env:ADMIN_DELETE_TOKEN="local-dev-secret-123"
+uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+> Uses `.env` settings `BIOMETRIC_ENABLED=true`, `BIOMETRIC_SERVICE_URL=http://127.0.0.1:8000`, and matching `ADMIN_DELETE_TOKEN`.
+
+2. **Start the Portal** (in Terminal 2, from the project root):
 
 ```bash
 npm run dev
@@ -126,6 +140,9 @@ npx jest --selectProjects client
 - `server/`: Express backend modules and API routes.
 - `src/`: React frontend source code.
 - `prisma/`: Database schema and migrations.
+- `vidog_pure_cosine_similarity/`: Local Python FastAPI biometric service (`api.py`, `checkpoints/`, `data/gallery_v2/`).
+- `scripts/`: Maintenance & admin CLI utilities (including `delete-case.ts`).
+- `docs/`: Technical documentation ([Biometrics Integration](docs/BIOMETRICS_INTEGRATION.md), [Biometrics Technical Walkthrough](docs/BIOMETRICS_TECHNICAL_WALKTHROUGH.md)).
 - `metadata.json`: Application metadata and permissions.
 
 ## Security

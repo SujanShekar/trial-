@@ -5,27 +5,15 @@ import app from '../app';
 import { issueAuthToken } from '../auth/token';
 import { prismaMock } from './setup';
 
-describe('case deletion and public uploads', () => {
-  it('deletes clinical entries and the case in one transaction', async () => {
-    prismaMock.$transaction.mockResolvedValue([] as any);
-
+describe('case deletion removal and public uploads', () => {
+  it('does not expose DELETE /api/cases/:id even for admins', async () => {
     const response = await request(app)
       .delete('/api/cases/case-1')
       .set('Authorization', `Bearer ${issueAuthToken('admin-1', 'Admin')}`);
 
-    expect(response.status).toBe(204);
-    expect(prismaMock.clinicalEntry.deleteMany).toHaveBeenCalledWith({ where: { caseId: 'case-1' } });
-    expect(prismaMock.case.delete).toHaveBeenCalledWith({ where: { id: 'case-1' } });
-    expect(prismaMock.$transaction).toHaveBeenCalled();
-  });
-
-  it('rejects case deletion by a non-admin', async () => {
-    const response = await request(app)
-      .delete('/api/cases/case-1')
-      .set('Authorization', `Bearer ${issueAuthToken('doctor-1', 'Doctor')}`);
-
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    expect(prismaMock.case.delete).not.toHaveBeenCalled();
   });
 
   it('deletes a clinical entry for an authorized doctor', async () => {

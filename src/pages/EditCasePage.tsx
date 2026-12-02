@@ -2,24 +2,24 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
-import { 
-  ChevronLeft, 
-  Camera, 
-  MapPin, 
-  Phone, 
-  User, 
-  Info, 
+import {
+  ChevronLeft,
+  Camera,
+  MapPin,
+  Phone,
+  User,
+  Info,
   Save,
   PawPrint,
   ChevronDown,
   AlertCircle,
   Clock,
-  X
+  X,
+  Loader2
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { Case, CaseStatus } from '../types';
 import { uploadFile, base64ToFile } from '../lib/storage';
-import { retryBiometrics } from '../lib/biometrics';
 
 const EditCasePage: React.FC = () => {
   const { caseId } = useParams();
@@ -33,6 +33,8 @@ const EditCasePage: React.FC = () => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [noseVideo, setNoseVideo] = useState<File | null>(null);
   const [bodyVideo, setBodyVideo] = useState<File | null>(null);
+  const [isProcessingVideos, setIsProcessingVideos] = useState(false);
+  const [videoErrors, setVideoErrors] = useState<{ general?: string; nose?: string; body?: string }>({});
   const [caseNumberError, setCaseNumberError] = useState('');
 
   const [formData, setFormData] = useState({
@@ -56,18 +58,18 @@ const EditCasePage: React.FC = () => {
       try {
         const res = await apiFetch(`/api/cases/${caseId}`);
         const foundCase = await res.json();
-        
+
         if (foundCase && !foundCase.error) {
           setTargetCase(foundCase);
           const titleParts = foundCase.title.split(' - ');
           const caseNumber = foundCase.caseNumber || titleParts[1] || '';
           const animalTypeRaw = titleParts[0]?.split(' ')[0] || 'Dog';
-          
+
           setFormData({
             caseNumber: caseNumber,
             dateTime: foundCase.createdAt || '',
             location: foundCase.location,
-            compName: foundCase.reporter?.name || '', 
+            compName: foundCase.reporter?.name || '',
             compPhone: foundCase.reporter?.phone || '',
             compAddress: foundCase.reporter?.address || '',
             animalType: ['Dog', 'Cat', 'Cow'].includes(animalTypeRaw) ? animalTypeRaw : 'Other',
@@ -108,8 +110,6 @@ const EditCasePage: React.FC = () => {
 
     if (targetCase) {
       let finalImageUrl = selectedImage || undefined;
-      let noseVideoUrl = targetCase.noseVideoUrl;
-      let bodyVideoUrl = targetCase.bodyVideoUrl || targetCase.videoUrl;
 
       // Simulation Upload Logic (only if it's a new base64 image)
       if (selectedImage && selectedImage.startsWith('data:')) {
@@ -123,8 +123,6 @@ const EditCasePage: React.FC = () => {
           console.error('Simulation upload failed:', error);
         }
       }
-      if (noseVideo) noseVideoUrl = await uploadFile(noseVideo) || undefined;
-      if (bodyVideo) bodyVideoUrl = await uploadFile(bodyVideo) || undefined;
 
       const updatedCase: Case = {
         ...targetCase,
@@ -134,13 +132,40 @@ const EditCasePage: React.FC = () => {
         description: formData.description,
         status: formData.status,
         imageUrl: finalImageUrl,
-        noseVideoUrl,
-        bodyVideoUrl,
       };
 
-      const savedCase = await updateCase(updatedCase);
+      const isDog = formData.animalType === 'Dog';
+      const hasVideos = isDog && Boolean(noseVideo || bodyVideo);
+      setVideoErrors({});
+      if (hasVideos) setIsProcessingVideos(true);
+
+      let submitError: { status: number; error: string; errors?: { nose?: string; body?: string } } | null = null;
+      let savedCase: Case | null = null;
+      try {
+        savedCase = hasVideos
+          ? await updateCase(updatedCase, {
+            noseVideo,
+            bodyVideo,
+            animalType: finalAnimalType,
+            onError: (err) => { submitError = err; },
+          })
+          : await updateCase(updatedCase);
+      } finally {
+        setIsProcessingVideos(false);
+      }
+
       if (!savedCase) {
-        setCaseNumberError('Case number already exists. Please choose a different number.');
+        if (submitError?.status === 422 || submitError?.status === 400) {
+          setVideoErrors({
+            general: submitError.error,
+            nose: submitError.errors?.nose,
+            body: submitError.errors?.body,
+          });
+        } else if (submitError?.status === 409 && submitError.error.toLowerCase().includes('vector')) {
+          setVideoErrors({ general: submitError.error });
+        } else {
+          setCaseNumberError('Case number already exists. Please choose a different number.');
+        }
         return;
       }
       alert(`Case ${formData.caseNumber} has been updated.`);
@@ -180,7 +205,7 @@ const EditCasePage: React.FC = () => {
       </div>
 
       <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl shadow-slate-200/50 border border-slate-100">
-        
+
         {/* Section 1: Rescue Information */}
         <div className="space-y-8">
           <div className="flex items-center gap-3 pb-2 border-b border-slate-100">
@@ -194,23 +219,23 @@ const EditCasePage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <label htmlFor="caseNumber" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Case Number *</label>
-                <input 
+                <input
                   id="caseNumber"
                   required
                   placeholder="Enter Case ID..."
                   className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
                   value={formData.caseNumber}
-                  onChange={e => { setFormData({...formData, caseNumber: e.target.value}); setCaseNumberError(''); }}
+                  onChange={e => { setFormData({ ...formData, caseNumber: e.target.value }); setCaseNumberError(''); }}
                 />
                 {caseNumberError && <p className="mt-2 text-xs font-bold text-rose-600">{caseNumberError}</p>}
               </div>
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Current Status</label>
                 <div className="relative">
-                  <select 
+                  <select
                     className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black appearance-none"
                     value={formData.status}
-                    onChange={e => setFormData({...formData, status: e.target.value as CaseStatus})}
+                    onChange={e => setFormData({ ...formData, status: e.target.value as CaseStatus })}
                   >
                     {Object.values(CaseStatus).map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
@@ -220,12 +245,12 @@ const EditCasePage: React.FC = () => {
             </div>
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Rescue Location</label>
-              <textarea 
+              <textarea
                 rows={3}
                 placeholder="Enter detailed rescue location..."
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
                 value={formData.location}
-                onChange={e => setFormData({...formData, location: e.target.value})}
+                onChange={e => setFormData({ ...formData, location: e.target.value })}
               />
             </div>
           </div>
@@ -246,39 +271,110 @@ const EditCasePage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Reporter Name</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
                   value={formData.compName}
-                  onChange={e => setFormData({...formData, compName: e.target.value})}
+                  onChange={e => setFormData({ ...formData, compName: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
                 <label htmlFor="compPhone" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Phone Number</label>
-                <input 
+                <input
                   id="compPhone"
-                  type="tel" 
+                  type="tel"
                   minLength={10}
                   maxLength={10}
                   className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
                   value={formData.compPhone}
-                  onChange={e => setFormData({...formData, compPhone: e.target.value.replace(/\D/g, '')})}
+                  onChange={e => setFormData({ ...formData, compPhone: e.target.value.replace(/\D/g, '') })}
                   placeholder="10-digit Number"
                 />
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Nose video</label><input ref={noseVideoInputRef} className="mt-2 block w-full text-sm" type="file" accept="video/*" onChange={e => setNoseVideo(e.target.files?.[0] || null)} /><p className="text-xs text-slate-400">Close-up of the snout. A replacement re-enrols this stream.</p></div>
-              <div><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Body video</label><input ref={bodyVideoInputRef} className="mt-2 block w-full text-sm" type="file" accept="video/*" onChange={e => setBodyVideo(e.target.files?.[0] || null)} /><p className="text-xs text-slate-400">Full body in frame. A replacement re-enrols this stream.</p></div>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4 text-sm"><b>Biometrics:</b> {targetCase?.biometricStatus || 'Not enrolled'} {targetCase?.biometricStatus === 'failed' && <button className="ml-3 min-h-11 rounded-lg bg-[#005F54] px-3 text-xs font-bold text-white" onClick={async () => { if (targetCase) { await retryBiometrics(targetCase.id); setTargetCase({ ...targetCase, biometricStatus: 'pending' }); } }}>Retry</button>}</div>
+            {formData.animalType === 'Dog' && (() => {
+              const reuploadAllowed = Boolean(targetCase?.reuploadAllowed);
+              const noseDisabled = Boolean(targetCase?.hasNoseVector) && !reuploadAllowed;
+              const bodyDisabled = Boolean(targetCase?.hasBodyVector) && !reuploadAllowed;
+              return (
+                <div className="space-y-4">
+                  {reuploadAllowed && (
+                    <div role="status" className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs font-bold text-amber-900">
+                      Video quality was low. Please upload clearer videos.
+                    </div>
+                  )}
+                  {videoErrors.general && (
+                    <div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-bold text-rose-700">
+                      {videoErrors.general}
+                    </div>
+                  )}
+                  {(targetCase?.hasNoseVector || targetCase?.hasBodyVector) && (
+                    <div className="flex flex-wrap gap-2">
+                      {targetCase?.hasNoseVector && (
+                        <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase text-emerald-700">
+                          Nose enrolled
+                        </span>
+                      )}
+                      {targetCase?.hasBodyVector && (
+                        <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase text-emerald-700">
+                          Body enrolled
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className={`rounded-2xl border p-4 ${noseDisabled ? 'bg-slate-100 opacity-70' : 'bg-slate-50'}`}>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Nose video</label>
+                        {targetCase?.hasNoseVector && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-800">Enrolled</span>
+                        )}
+                      </div>
+                      <input
+                        ref={noseVideoInputRef}
+                        className="mt-2 block w-full text-sm disabled:cursor-not-allowed"
+                        type="file"
+                        accept="video/*"
+                        disabled={noseDisabled}
+                        onChange={e => { setNoseVideo(e.target.files?.[0] || null); setVideoErrors(prev => ({ ...prev, nose: undefined, general: undefined })); }}
+                      />
+                      <p className="mt-1 text-xs text-slate-400">
+                        {noseDisabled ? 'Nose vectors already stored.' : 'Close-up of the snout.'}
+                      </p>
+                      {videoErrors.nose && <p className="mt-1 text-xs font-bold text-rose-600">{videoErrors.nose}</p>}
+                    </div>
+
+                    <div className={`rounded-2xl border p-4 ${bodyDisabled ? 'bg-slate-100 opacity-70' : 'bg-slate-50'}`}>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Body video</label>
+                        {targetCase?.hasBodyVector && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-800">Enrolled</span>
+                        )}
+                      </div>
+                      <input
+                        ref={bodyVideoInputRef}
+                        className="mt-2 block w-full text-sm disabled:cursor-not-allowed"
+                        type="file"
+                        accept="video/*"
+                        disabled={bodyDisabled}
+                        onChange={e => { setBodyVideo(e.target.files?.[0] || null); setVideoErrors(prev => ({ ...prev, body: undefined, general: undefined })); }}
+                      />
+                      <p className="mt-1 text-xs text-slate-400">
+                        {bodyDisabled ? 'Body vectors already stored.' : 'Full body in frame.'}
+                      </p>
+                      {videoErrors.body && <p className="mt-1 text-xs font-bold text-rose-600">{videoErrors.body}</p>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Address Detail</label>
-              <textarea 
+              <textarea
                 rows={2}
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
                 value={formData.compAddress}
-                onChange={e => setFormData({...formData, compAddress: e.target.value})}
+                onChange={e => setFormData({ ...formData, compAddress: e.target.value })}
               />
             </div>
           </div>
@@ -299,10 +395,20 @@ const EditCasePage: React.FC = () => {
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Animal Category</label>
               <div className="relative">
-                <select 
+                <select
                   className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black appearance-none"
                   value={formData.animalType}
-                  onChange={e => setFormData({...formData, animalType: e.target.value})}
+                  onChange={e => {
+                    const nextType = e.target.value;
+                    setFormData({ ...formData, animalType: nextType });
+                    if (nextType !== 'Dog') {
+                      setNoseVideo(null);
+                      setBodyVideo(null);
+                      setVideoErrors({});
+                      if (noseVideoInputRef.current) noseVideoInputRef.current.value = '';
+                      if (bodyVideoInputRef.current) bodyVideoInputRef.current.value = '';
+                    }
+                  }}
                 >
                   {['Dog', 'Cat', 'Cow', 'Other'].map(type => (
                     <option key={type} value={type}>{type}</option>
@@ -311,16 +417,16 @@ const EditCasePage: React.FC = () => {
                 <ChevronDown size={16} className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               </div>
             </div>
-            
+
             {formData.animalType === 'Other' && (
               <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Specify Species</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   placeholder="Enter specific animal type..."
                   className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
                   value={formData.customAnimalType}
-                  onChange={e => setFormData({...formData, customAnimalType: e.target.value})}
+                  onChange={e => setFormData({ ...formData, customAnimalType: e.target.value })}
                 />
               </div>
             )}
@@ -329,10 +435,10 @@ const EditCasePage: React.FC = () => {
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Estimated Age</label>
                 <div className="relative">
-                  <select 
+                  <select
                     className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black appearance-none"
                     value={formData.age}
-                    onChange={e => setFormData({...formData, age: e.target.value})}
+                    onChange={e => setFormData({ ...formData, age: e.target.value })}
                   >
                     <option>Kitten/Puppy</option>
                     <option>Young</option>
@@ -347,10 +453,10 @@ const EditCasePage: React.FC = () => {
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Gender</label>
                 <div className="flex gap-2">
                   {['Male', 'Female'].map(g => (
-                    <button 
+                    <button
                       key={g}
                       type="button"
-                      onClick={() => setFormData({...formData, gender: g})}
+                      onClick={() => setFormData({ ...formData, gender: g })}
                       className={`flex-1 py-4 bg-slate-50 rounded-2xl border-2 font-black text-[10px] uppercase tracking-wider transition-all ${formData.gender === g ? 'border-amber-600 text-amber-700 bg-amber-50' : 'border-slate-100 text-slate-400 hover:border-slate-200'}`}
                     >
                       {g}
@@ -362,40 +468,40 @@ const EditCasePage: React.FC = () => {
 
             <div className="space-y-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Identification Photo</label>
-              <input 
-                type="file" 
-                accept="image/*" 
-                className="hidden" 
-                ref={fileInputRef} 
-                onChange={handleImageChange} 
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={fileInputRef}
+                onChange={handleImageChange}
               />
-              <div 
+              <div
                 onClick={() => fileInputRef.current?.click()}
                 className={`flex items-center gap-4 p-5 rounded-[2rem] border-2 border-dashed transition-all group cursor-pointer ${selectedImage ? 'bg-amber-50 border-amber-600' : 'bg-slate-50 border-slate-200 hover:border-amber-600/50'}`}
               >
-                 <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border transition-all shadow-sm overflow-hidden ${selectedImage ? 'bg-white border-amber-600/20' : 'bg-white border-slate-200 text-slate-300 group-hover:text-amber-600 group-hover:scale-110'}`}>
-                    {selectedImage ? (
-                      <img src={selectedImage} alt="Selected" className="w-full h-full object-cover" />
-                    ) : (
-                      <Camera size={24} />
-                    )}
-                 </div>
-                 <div className="text-sm flex-1">
-                   <p className={`font-black uppercase text-xs tracking-widest ${selectedImage ? 'text-amber-700' : 'text-slate-700'}`}>
-                     {selectedImage ? 'Photo Captured' : 'Identification Photo'}
-                   </p>
-                   <p className="text-slate-400 text-xs font-medium mt-1">
-                     {selectedImage ? 'Click to change the identification photo.' : 'Capture or upload photo.'}
-                   </p>
-                 </div>
-                 {selectedImage && (
-                   <button 
+                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center border transition-all shadow-sm overflow-hidden ${selectedImage ? 'bg-white border-amber-600/20' : 'bg-white border-slate-200 text-slate-300 group-hover:text-amber-600 group-hover:scale-110'}`}>
+                  {selectedImage ? (
+                    <img src={selectedImage} alt="Selected" className="w-full h-full object-cover" />
+                  ) : (
+                    <Camera size={24} />
+                  )}
+                </div>
+                <div className="text-sm flex-1">
+                  <p className={`font-black uppercase text-xs tracking-widest ${selectedImage ? 'text-amber-700' : 'text-slate-700'}`}>
+                    {selectedImage ? 'Photo Captured' : 'Identification Photo'}
+                  </p>
+                  <p className="text-slate-400 text-xs font-medium mt-1">
+                    {selectedImage ? 'Click to change the identification photo.' : 'Capture or upload photo.'}
+                  </p>
+                </div>
+                {selectedImage && (
+                  <button
                     onClick={(e) => { e.stopPropagation(); setSelectedImage(null); }}
                     className="p-2 bg-rose-50 text-rose-500 rounded-xl hover:bg-rose-100 transition-colors"
-                   >
-                     <X size={16} />
-                   </button>
-                 )}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -403,12 +509,13 @@ const EditCasePage: React.FC = () => {
 
         {/* Update Action */}
         <div className="mt-16 pt-8 border-t border-slate-100">
-          <button 
+          <button
             onClick={handleUpdate}
-            className="w-full bg-amber-600 hover:bg-amber-700 text-white py-6 rounded-[2rem] font-black text-sm uppercase tracking-[0.25em] shadow-2xl shadow-amber-900/20 transition-all active:scale-[0.98] flex items-center justify-center gap-3"
+            disabled={isProcessingVideos}
+            className="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-60 disabled:cursor-not-allowed text-white py-6 rounded-[2rem] font-black text-sm uppercase tracking-[0.25em] shadow-2xl shadow-amber-900/20 transition-all active:scale-[0.98] flex items-center justify-center gap-3"
           >
-            <Save size={20} />
-            Update Registry Record
+            {isProcessingVideos ? <Loader2 size={20} className="animate-spin" /> : <Save size={20} />}
+            {isProcessingVideos ? 'Processing videos...' : 'Update Registry Record'}
           </button>
         </div>
 

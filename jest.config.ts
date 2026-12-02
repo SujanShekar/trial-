@@ -21,11 +21,10 @@ const config: Config = {
       testMatch: ['<rootDir>/src/**/*.test.{ts,tsx}'],
       setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
       transformIgnorePatterns: [
-        '[/\\\\]node_modules[/\\\\](?!(@google\\/genai|lucide-react|p-retry|@radix-ui)).+\\.(js|jsx|mjs|ts|tsx)$',
+        '[/\\\\]node_modules[/\\\\](?!(lucide-react|p-retry|@radix-ui)).+\\.(js|jsx|mjs|ts|tsx)$',
       ],
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/src/$1',
-        '^@google/genai$': '<rootDir>/src/test/genaiMock.ts',
         '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
       },
     },

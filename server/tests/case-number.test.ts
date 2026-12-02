@@ -31,6 +31,7 @@ describe('case numbers', () => {
   });
 
   it('rejects another case number but permits retaining its own', async () => {
+    prismaMock.case.findUnique.mockResolvedValue({ id: 'case-1', caseNumber: 'PFA-2026-001', title: 'Dog Rescue - PFA-2026-001' } as any);
     prismaMock.case.findMany.mockResolvedValue([{ id: 'case-1', caseNumber: 'PFA-2026-001' }, { id: 'case-2', caseNumber: 'PFA-2026-002' }] as any);
     const conflict = await request(app).patch('/api/cases/case-1').set('Authorization', auth).send({ caseNumber: 'PFA-2026-002' });
     expect(conflict.status).toBe(409);
