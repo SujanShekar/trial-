@@ -5,6 +5,7 @@ import { prisma } from '../db';
 import { sendError, sanitizeData } from '../utils';
 import { findDuplicate } from '../lib/uniqueness';
 import { registerDog, VideoStreamInput } from '../services/biometrics';
+import { generateCaseQr } from '../services/qr';
 
 const biometricsEnabled = () => process.env.BIOMETRIC_ENABLED === 'true';
 
@@ -18,6 +19,8 @@ const stripBiometricFields = (data: any) => {
     hasNoseVector,
     hasBodyVector,
     reuploadAllowed,
+    qrCodeDataUrl,
+    intakeStage,
     animalType,
     videoUrl,
     noseVideoUrl,
@@ -42,7 +45,72 @@ export const enrichCase = <T extends Record<string, any>>(record: T) => ({
   hasNoseVector: Boolean(record.hasNoseVector),
   hasBodyVector: Boolean(record.hasBodyVector),
   reuploadAllowed: computeReuploadAllowed(record),
+  intakeStage: record.intakeStage || 'complete',
 });
+
+const DRIVER_ANIMAL_TYPES = new Set(['Dog', 'Cat', 'Cow', 'Other']);
+
+const cleanText = (val: unknown, maxLen: number): string =>
+  typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+
+function buildDriverCasePayload(body: any, userId?: string) {
+  const caseNumber = cleanText(body?.caseNumber, 64);
+  const rescueDateTime = cleanText(body?.rescueDateTime, 64);
+  const rescueArea = cleanText(body?.rescueArea, 120);
+  const detailedAddress = cleanText(body?.detailedAddress, 300);
+  const reporterName = cleanText(body?.reporterName, 120);
+  const reporterPhone = cleanText(body?.reporterPhone, 20).replace(/\D/g, '');
+  const reporterAddress = cleanText(body?.reporterAddress, 300);
+  const animalType = cleanText(body?.animalType, 32);
+  const customAnimalType = cleanText(body?.customAnimalType, 80);
+
+  if (
+    !caseNumber ||
+    !rescueDateTime ||
+    !rescueArea ||
+    !detailedAddress ||
+    !reporterName ||
+    !reporterAddress ||
+    !DRIVER_ANIMAL_TYPES.has(animalType) ||
+    (animalType === 'Other' && !customAnimalType)
+  ) {
+    return { error: 'All rescue fields are required' } as const;
+  }
+
+  if (!/^[0-9]\d{9}$/.test(reporterPhone)) {
+    return { error: 'Reporter phone number must be a valid 10-digit number' } as const;
+  }
+
+  const finalAnimalType = animalType === 'Other' ? customAnimalType : animalType;
+  const title = `${finalAnimalType} Rescue - ${caseNumber}`;
+  const location = `${rescueArea}, ${detailedAddress}`;
+  const description = [
+    'Age: N/A',
+    'Gender: N/A',
+    `Rescue Date/Time: ${rescueDateTime}`,
+    '',
+    'N/A',
+    '',
+    `Reporter: ${reporterName} (${reporterPhone})`,
+    `Reporter Address: ${reporterAddress}`,
+  ].join('\n');
+
+  return {
+    caseNumber,
+    data: {
+      title,
+      location,
+      description,
+      status: 'open' as const,
+      intakeStage: 'field_reported' as const,
+      reportedById: userId || null,
+      imageUrl: null,
+      biometricStatus: 'none' as const,
+      hasNoseVector: false,
+      hasBodyVector: false,
+    },
+  } as const;
+}
 
 const resolveAnimalType = (body: any, fallbackTitle?: string): string => {
   if (typeof body?.animalType === 'string' && body.animalType.trim()) {
@@ -113,6 +181,11 @@ router.get('/', async (req, res) => {
 
     if (status !== 'All') {
       where.status = status;
+    }
+
+    const intakeStage = String(req.query.intakeStage || 'All').trim();
+    if (intakeStage !== 'All') {
+      where.intakeStage = intakeStage;
     }
 
     if (year !== 'All' || month !== 'All') {
@@ -226,6 +299,29 @@ router.get('/next-number', async (_req, res) => {
   }
 });
 
+router.post('/:id/qr', async (req, res) => {
+  try {
+    const existingCase = await prisma.case.findUnique({ where: { id: req.params.id } });
+    if (!existingCase) {
+      return res.status(404).json({ error: 'Case not found' });
+    }
+    if (existingCase.qrCodeDataUrl) {
+      return res.json(enrichCase(existingCase));
+    }
+    const qrDataUrl = await generateCaseQr(existingCase.caseNumber, existingCase.id);
+    if (!qrDataUrl) {
+      return res.status(503).json({ error: 'QR generation service unavailable' });
+    }
+    const updated = await prisma.case.update({
+      where: { id: existingCase.id },
+      data: { qrCodeDataUrl: qrDataUrl },
+    });
+    res.json(enrichCase(updated));
+  } catch (error) {
+    sendError(res, error, 'Failed to generate QR code');
+  }
+});
+
 router.get('/:id', async (req, res) => {
   try {
     const caseItem = await prisma.case.findUnique({
@@ -244,6 +340,37 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', parseOptionalCaseVideos, async (req, res) => {
   try {
+    if (req.user?.role === 'Driver') {
+      const driverPayload = buildDriverCasePayload(req.body, req.user.id);
+      if ('error' in driverPayload) {
+        return res.status(400).json({ error: driverPayload.error });
+      }
+      const existing = await prisma.case.findMany({
+        where: {
+          OR: [
+            { caseNumber: { equals: driverPayload.caseNumber, mode: 'insensitive' } },
+            { caseNumber: { startsWith: driverPayload.caseNumber.slice(0, 4), mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, caseNumber: true },
+      });
+      const duplicate = findDuplicate(
+        driverPayload.caseNumber,
+        (existing ?? []).flatMap(item => (item.caseNumber ? [item.caseNumber] : []))
+      );
+      if (duplicate) return res.status(409).json({ error: 'Case number already exists' });
+
+      const caseId = crypto.randomUUID();
+      const created = await prisma.case.create({
+        data: {
+          id: caseId,
+          caseNumber: driverPayload.caseNumber,
+          ...driverPayload.data,
+        },
+      });
+      return res.status(201).json(enrichCase(created));
+    }
+
     const { caseNumber, ...caseData } = stripBiometricFields(sanitizeData(req.body));
     if (typeof caseNumber !== 'string' || !caseNumber.trim()) {
       return res.status(400).json({ error: 'Case number is required' });
@@ -307,7 +434,17 @@ router.post('/', parseOptionalCaseVideos, async (req, res) => {
         ...biometricPatch,
       },
     });
-    res.status(201).json(enrichCase(newCase));
+
+    let finalCase = newCase;
+    const qrDataUrl = await generateCaseQr(trimmedCaseNumber, caseId);
+    if (qrDataUrl) {
+      finalCase = await prisma.case.update({
+        where: { id: caseId },
+        data: { qrCodeDataUrl: qrDataUrl },
+      });
+    }
+
+    res.status(201).json(enrichCase(finalCase));
   } catch (error: any) {
     if (error?.code === 'P2002') return res.status(409).json({ error: 'Case number already exists' });
     console.error(error);
@@ -387,11 +524,18 @@ router.patch('/:id', parseOptionalCaseVideos, async (req, res) => {
       };
     }
 
+    const intakeUpdate =
+      existingCase.intakeStage === 'field_reported' &&
+      (data.description !== undefined || req.body?.completeIntake === true || req.body?.intakeStage === 'complete')
+        ? { intakeStage: 'complete' }
+        : {};
+
     const updatedCase = await prisma.case.update({
       where: { id: req.params.id },
       data: {
         ...data,
         ...biometricPatch,
+        ...intakeUpdate,
       },
     });
     res.json(enrichCase(updatedCase));

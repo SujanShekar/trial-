@@ -19,13 +19,18 @@ import {
   Search,
   Plus,
   X,
-  Loader2
+  Loader2,
+  QrCode,
+  Download,
+  Printer,
+  CheckCircle
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { MYSURU_AREAS as GLOBAL_MYSURU_AREAS } from '../constants';
 import { Case, CaseStatus } from '../types';
 import { uploadFile, base64ToFile } from '../lib/storage';
 import { apiFetch } from '../lib/api';
+import { downloadQrStrip, printQrStrip } from '../lib/qr';
 
 const NewCasePage: React.FC = () => {
   const navigate = useNavigate();
@@ -52,6 +57,7 @@ const NewCasePage: React.FC = () => {
   const [isProcessingVideos, setIsProcessingVideos] = useState(false);
   const [videoErrors, setVideoErrors] = useState<{ general?: string; nose?: string; body?: string }>({});
   const [caseNumberError, setCaseNumberError] = useState('');
+  const [registeredCase, setRegisteredCase] = useState<Case | null>(null);
 
   // Helper to get formatted current time matching INITIAL_CASES format (24h)
   const getFormattedNow = () => {
@@ -349,8 +355,7 @@ Reporter Address: ${trimmedCompAddress}`,
       return;
     }
 
-    alert(`Case ${trimmedCaseNumber} has been successfully registered.`);
-    navigate('/cases');
+    setRegisteredCase(savedCase);
   }
 
 
@@ -358,6 +363,83 @@ Reporter Address: ${trimmedCompAddress}`,
     return (
       <div className="flex items-center justify-center h-full">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#005F54]"></div>
+      </div>
+    );
+  }
+
+  if (registeredCase) {
+    return (
+      <div className="max-w-4xl mx-auto py-8 animate-in fade-in duration-300">
+        <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm p-8 sm:p-12 space-y-8">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-[#005F54] flex items-center justify-center">
+              <CheckCircle size={28} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-black text-slate-900">Case Registered</h1>
+              <p className="text-sm text-slate-500 font-medium">
+                {registeredCase.caseNumber} — {registeredCase.title}
+              </p>
+            </div>
+          </div>
+
+          {registeredCase.qrCodeDataUrl ? (
+            <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-700">
+                  <QrCode size={16} className="text-[#005F54]" />
+                  QR Strip Ready (2cm × 28cm)
+                </div>
+              </div>
+              <div className="overflow-x-auto bg-white p-4 rounded-2xl border border-slate-200">
+                <img
+                  src={registeredCase.qrCodeDataUrl}
+                  alt={`QR strip for ${registeredCase.caseNumber}`}
+                  className="min-w-[600px] w-full h-auto object-contain"
+                />
+              </div>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => downloadQrStrip(registeredCase.qrCodeDataUrl!, registeredCase.caseNumber)}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-[#005F54] hover:bg-[#004a42] text-white px-6 py-3 text-xs font-black uppercase tracking-widest transition-all"
+                >
+                  <Download size={16} />
+                  Download PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => printQrStrip(registeredCase.qrCodeDataUrl!, registeredCase.caseNumber)}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 px-6 py-3 text-xs font-black uppercase tracking-widest transition-all"
+                >
+                  <Printer size={16} />
+                  Print QR
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">
+              Case saved, but QR strip generation was unavailable right now. You can generate and view it later from the Dashboard <strong>QR</strong> tile.
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => navigate('/cases')}
+              className="rounded-2xl bg-slate-900 hover:bg-slate-800 text-white px-6 py-3 text-xs font-black uppercase tracking-widest transition-all"
+            >
+              Go to Cases
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/qr')}
+              className="rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-6 py-3 text-xs font-black uppercase tracking-widest transition-all"
+            >
+              View All QR Codes
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

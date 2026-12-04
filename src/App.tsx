@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import "./i18n";
 import {
   HashRouter as Router,
   Routes,
@@ -42,6 +44,9 @@ import StaffPage from "./pages/StaffPage";
 import ReportsPage from "./pages/ReportsPage";
 import NewCasePage from "./pages/NewCasePage";
 import EditCasePage from "./pages/EditCasePage";
+import QrCodesPage from "./pages/QrCodesPage";
+import DriverFieldReportPage from "./pages/DriverFieldReportPage";
+import LanguageToggle from "./components/LanguageToggle";
 import ABCPage from "./pages/ABCPage";
 import NewClinicalEntryPage from "./pages/NewClinicalEntryPage";
 import NewMedicinePage from "./pages/NewMedicinePage";
@@ -145,6 +150,14 @@ const AppHeader: React.FC<{
   menuOpen: boolean;
   onUserUpdated: (user: User) => void;
 }> = ({ user, onLogout, onMenuClick, menuOpen, onUserUpdated }) => {
+  const { t, i18n } = useTranslation();
+  const isDriver = user.role === "Driver";
+
+  useEffect(() => {
+    if (!isDriver && i18n.language !== "en") {
+      i18n.changeLanguage("en");
+    }
+  }, [isDriver, i18n]);
   const navigate = useNavigate();
   const [searchValue, setSearchValue] = useState("");
   const { lowStockMedicines } = useAppContext();
@@ -222,34 +235,49 @@ const AppHeader: React.FC<{
 
   return (
     <header className="relative h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-8 z-10">
-      <button
-        aria-label="Open navigation"
-        aria-expanded={menuOpen}
-        className="md:hidden min-h-11 min-w-11 p-2 -ml-2 text-slate-600"
-        onClick={onMenuClick}
-      >
-        <Menu size={24} />
-      </button>
-      <p className="sm:hidden min-w-0 flex-1 truncate px-2 text-sm font-black text-slate-800">PFA Portal</p>
-      <form
-        onSubmit={handleSearch}
-        className="hidden sm:flex items-center bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 w-1/3 group focus-within:ring-2 focus-within:ring-[#005F54]/20 focus-within:border-[#005F54] transition-all"
-      >
-        <Search
-          size={16}
-          className="text-slate-400 mr-2 group-focus-within:text-[#005F54]"
-        />
-        <input
-          type="text"
-          placeholder="Global search (cases, animals, wildlife)..."
-          className="bg-transparent border-none outline-none text-sm w-full placeholder-slate-400"
-          value={searchValue}
-          onChange={(e) => setSearchValue(e.target.value)}
-        />
-      </form>
-      <div className="flex items-center gap-2 md:gap-4">
-        <button aria-label="Search" onClick={() => setIsMobileSearchOpen(true)} className="sm:hidden min-h-11 min-w-11 p-2 text-slate-600"><Search size={20} /></button>
-        <div className="relative">
+      {!isDriver && (
+        <button
+          aria-label="Open navigation"
+          aria-expanded={menuOpen}
+          className="md:hidden min-h-11 min-w-11 p-2 -ml-2 text-slate-600"
+          onClick={onMenuClick}
+        >
+          <Menu size={24} />
+        </button>
+      )}
+      <p className={`${isDriver ? 'flex items-center gap-2' : 'sm:hidden'} min-w-0 flex-1 truncate px-2 text-sm font-black text-slate-800`}>
+        {isDriver && (
+          <span className="w-7 h-7 bg-[#005F54] rounded-lg inline-flex items-center justify-center text-white font-bold text-xs shrink-0">
+            P
+          </span>
+        )}
+        <span className="truncate">{t("common.appName")}</span>
+      </p>
+      {!isDriver && (
+        <form
+          onSubmit={handleSearch}
+          className="hidden sm:flex items-center bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 w-1/3 group focus-within:ring-2 focus-within:ring-[#005F54]/20 focus-within:border-[#005F54] transition-all"
+        >
+          <Search
+            size={16}
+            className="text-slate-400 mr-2 group-focus-within:text-[#005F54]"
+          />
+          <input
+            type="text"
+            placeholder={t("header.searchPlaceholder")}
+            className="bg-transparent border-none outline-none text-sm w-full placeholder-slate-400"
+            value={searchValue}
+            onChange={(e) => setSearchValue(e.target.value)}
+          />
+        </form>
+      )}
+      <div className="flex items-center gap-2 md:gap-4 shrink-0">
+        {isDriver && <LanguageToggle />}
+        {!isDriver && (
+          <button aria-label="Search" onClick={() => setIsMobileSearchOpen(true)} className="sm:hidden min-h-11 min-w-11 p-2 text-slate-600"><Search size={20} /></button>
+        )}
+        {!isDriver && (
+          <div className="relative">
           <button
             onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
             className={`relative p-2 rounded-full transition-colors ${isNotificationsOpen ? "bg-slate-100 text-[#005F54]" : "text-slate-500 hover:bg-slate-100"}`}
@@ -330,7 +358,8 @@ const AppHeader: React.FC<{
             </>
           )}
         </div>
-        <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+        )}
+        <div className="flex items-center gap-2 sm:gap-3 pl-2 sm:pl-4 border-l border-slate-200">
           <div className="text-right hidden sm:block">
             <p className="text-sm font-bold text-slate-800 leading-none mb-1">
               {user.fullName}
@@ -339,12 +368,23 @@ const AppHeader: React.FC<{
               {user.role}
             </p>
             <button onClick={openProfile} className="block ml-auto mt-1 text-[10px] font-bold text-slate-400 hover:text-[#005F54]">
-              My Profile
+              {t("common.myProfile")}
             </button>
           </div>
           <button onClick={openProfile} aria-label="Edit my profile" className="w-10 h-10 bg-slate-200 rounded-lg flex items-center justify-center text-[#005F54] font-bold border-2 border-white shadow-sm hover:scale-105 transition-transform">
             {(user.fullName || "U").charAt(0)}
           </button>
+          {isDriver && (
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label={t("common.signOut")}
+              className="min-h-10 px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center gap-1.5 text-xs font-bold"
+            >
+              <LogOut size={16} />
+              <span className="hidden sm:inline">{t("common.signOut")}</span>
+            </button>
+          )}
         </div>
       </div>
       {isMobileSearchOpen && <form onSubmit={handleSearch} className="absolute inset-x-0 top-0 z-30 flex h-16 items-center gap-2 bg-white px-4 sm:hidden"><button type="button" aria-label="Close search" onClick={() => setIsMobileSearchOpen(false)} className="min-h-11 min-w-11 text-slate-600"><X /></button><input autoFocus value={searchValue} onChange={(e) => setSearchValue(e.target.value)} placeholder="Search cases, animals, wildlife" className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:ring-2 focus:ring-[#005F54]/20" /><button aria-label="Submit search" className="min-h-11 min-w-11 text-[#005F54]"><Search /></button></form>}
@@ -485,49 +525,53 @@ const App: React.FC = () => {
             </Routes>
           ) : (
             <div className="flex min-h-dvh overflow-hidden bg-[#F1F5F9]">
-              <aside
-                className={`hidden md:flex flex-col bg-white border-r border-gray-200 transition-all duration-300 ease-in-out z-20 ${
-                  collapsed ? "w-20" : "w-64"
-                }`}
-              >
-                <div className="p-4 flex items-center justify-between border-b border-gray-100 h-16">
-                  {!collapsed && (
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 bg-[#005F54] rounded-lg flex items-center justify-center text-white font-bold text-sm">
-                        P
-                      </div>
-                      <span className="font-bold text-slate-800 text-lg tracking-tight">
-                        PFA Portal
-                      </span>
+              {user.role !== "Driver" && (
+                <>
+                  <aside
+                    className={`hidden md:flex flex-col bg-white border-r border-gray-200 transition-all duration-300 ease-in-out z-20 ${
+                      collapsed ? "w-20" : "w-64"
+                    }`}
+                  >
+                    <div className="p-4 flex items-center justify-between border-b border-gray-100 h-16">
+                      {!collapsed && (
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 bg-[#005F54] rounded-lg flex items-center justify-center text-white font-bold text-sm">
+                            P
+                          </div>
+                          <span className="font-bold text-slate-800 text-lg tracking-tight">
+                            PFA Portal
+                          </span>
+                        </div>
+                      )}
+                      <button
+                        onClick={() => setCollapsed(!collapsed)}
+                        className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
+                      >
+                        {collapsed ? <Menu size={20} /> : <X size={20} />}
+                      </button>
                     </div>
-                  )}
-                  <button
-                    onClick={() => setCollapsed(!collapsed)}
-                    className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
-                  >
-                    {collapsed ? <Menu size={20} /> : <X size={20} />}
-                  </button>
-                </div>
-                <nav className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
-                  <NavigationLinks user={user} collapsed={collapsed} />
-                </nav>
-                <div className="p-4 border-t border-gray-100">
-                  <button
-                    onClick={handleLogout}
-                    className="flex items-center gap-3 w-full px-4 py-3 text-red-600 hover:bg-red-50 rounded-lg transition-colors group"
-                  >
-                    <LogOut
-                      size={20}
-                      className="group-hover:translate-x-1 transition-transform"
-                    />
-                    {!collapsed && (
-                      <span className="font-medium">Sign Out</span>
-                    )}
-                  </button>
-                </div>
-              </aside>
+                    <nav className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
+                      <NavigationLinks user={user} collapsed={collapsed} />
+                    </nav>
+                    <div className="p-4 border-t border-gray-100">
+                      <button
+                        onClick={handleLogout}
+                        className="flex items-center gap-3 w-full px-4 py-3 text-red-600 hover:bg-red-50 rounded-lg transition-colors group"
+                      >
+                        <LogOut
+                          size={20}
+                          className="group-hover:translate-x-1 transition-transform"
+                        />
+                        {!collapsed && (
+                          <span className="font-medium">Sign Out</span>
+                        )}
+                      </button>
+                    </div>
+                  </aside>
 
-              <MobileDrawer user={user} open={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} onLogout={handleLogout} />
+                  <MobileDrawer user={user} open={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} onLogout={handleLogout} />
+                </>
+              )}
 
               <main className="flex-1 flex flex-col overflow-hidden">
                 <AppHeader
@@ -539,10 +583,17 @@ const App: React.FC = () => {
                 />
 
                 <div className="flex-1 overflow-y-auto p-4 md:p-8">
+                  {user.role === "Driver" ? (
+                    <Routes>
+                      <Route path="/field-report" element={<DriverFieldReportPage />} />
+                      <Route path="*" element={<Navigate to="/field-report" replace />} />
+                    </Routes>
+                  ) : (
                   <Routes>
                     <Route path="/" element={<DashboardPage user={user} />} />
                     <Route path="/search" element={<SearchResultsPage />} />
                     <Route path="/cases" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><CasesPage user={user} /></RequireRole>} />
+                    <Route path="/qr" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><QrCodesPage /></RequireRole>} />
                     <Route path="/wildlife" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><WildlifePage /></RequireRole>} />
                     <Route
                       path="/housekeeping"
@@ -592,6 +643,7 @@ const App: React.FC = () => {
                       element={<RequireRole user={user} allowedRoles={['Admin']}><AdminProfilesPage /></RequireRole>}
                     />
                   </Routes>
+                  )}
                 </div>
               </main>
             </div>

@@ -1,5 +1,5 @@
 
-export type Role = 'Admin' | 'Doctor' | 'Data Entry';
+export type Role = 'Admin' | 'Doctor' | 'Data Entry' | 'Driver';
 
 export interface UserProfile {
   id: string;
@@ -62,6 +62,8 @@ export interface Case {
   biometricError?: string;
   biometricAttempts?: number;
   biometricUpdatedAt?: string;
+  qrCodeDataUrl?: string | null;
+  intakeStage?: 'field_reported' | 'complete' | string;
   createdAt?: string;
 }
 

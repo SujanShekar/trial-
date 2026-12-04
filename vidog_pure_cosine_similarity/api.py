@@ -26,6 +26,7 @@ from det5 import DNNetV3, CLAHEPipeline
 from nose_detector import NoseDetector
 from video_engine import VideoRegistrationEngine
 from matcher import PureCosineMatcher
+from qr_generator import generate_strip
 
 app = FastAPI(
     title="Vidog Simple Biometrics Engine",
@@ -458,3 +459,23 @@ def delete_case(
             existed = True
 
     return {"status": "deleted", "case_id": case_id, "existed": existed}
+
+
+@app.post("/api/v1/qr")
+def create_qr_strip(
+    digits: str = Form(...),
+    base_url: Optional[str] = Form(None),
+):
+    cleaned = digits.strip()
+    if not cleaned or not cleaned.isdigit():
+        raise HTTPException(status_code=400, detail="digits must contain only 0-9.")
+    kwargs = {"base_url": base_url.strip()} if base_url and base_url.strip() else {}
+    data_url = generate_strip(
+        number_str=cleaned,
+        output_path=None,
+        approach="red",
+        orientation="horizontal",
+        as_base64=True,
+        **kwargs,
+    )
+    return {"success": True, "digits": cleaned, "dataUrl": data_url}

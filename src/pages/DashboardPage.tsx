@@ -9,7 +9,8 @@ import {
   Pill,
   CheckCircle,
   Calendar,
-  BarChart3
+  BarChart3,
+  QrCode
 } from 'lucide-react';
 import { CaseStatus, User } from '../types';
 import { useAppContext } from '../context/AppContext';
@@ -163,6 +164,19 @@ const DashboardPage: React.FC<DashboardProps> = ({ user }) => {
               color="bg-blue-600" 
               onClick={() => navigate('/analytics')}
               subtext="Download & Data View"
+              isAction={true}
+            />
+            )}
+
+            {/* Tile 5: QR Codes */}
+            {(user.role === 'Admin' || user.role === 'Doctor' || user.role === 'Data Entry') && (
+            <MainActionTile 
+              title="QR" 
+              value="Case QR Strips" 
+              icon={QrCode} 
+              color="bg-teal-700" 
+              onClick={() => navigate('/qr')}
+              subtext="View, Download & Print"
               isAction={true}
             />
             )}

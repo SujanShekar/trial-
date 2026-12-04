@@ -1,15 +1,17 @@
 import { Router } from 'express';
 import { prisma } from '../db';
 import { sendError } from '../utils';
+import { requireRole } from '../middleware/requireRole';
 
 export default function createMiscRouter(upload: any) {
   const router = Router();
+  const nonDriverRoles = ['Admin', 'Doctor', 'Data Entry'];
 
   router.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
-  router.post('/upload', upload.single('file'), (req, res) => {
+  router.post('/upload', requireRole(nonDriverRoles), upload.single('file'), (req, res) => {
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
@@ -17,7 +19,7 @@ export default function createMiscRouter(upload: any) {
     res.json({ url: fileUrl });
   });
 
-  router.get('/stats', async (req, res) => {
+  router.get('/stats', requireRole(nonDriverRoles), async (req, res) => {
     try {
       const [
         totalCases,
@@ -52,7 +54,7 @@ export default function createMiscRouter(upload: any) {
     }
   });
 
-  router.get('/search', async (req, res) => {
+  router.get('/search', requireRole(nonDriverRoles), async (req, res) => {
     try {
       const query = String(req.query.q || '').trim();
       if (!query) {
