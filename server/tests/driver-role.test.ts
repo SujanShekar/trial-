@@ -2,18 +2,26 @@ import request from 'supertest';
 import app from '../app';
 import { authHeader, prismaMock } from './setup';
 
-describe('Driver role security, field-report intake, and doctor completion', () => {
+describe('Driver role security, field_reports staging, case-number allocation, and atomic registration', () => {
   const driverHeader = authHeader('Driver', 'driver-user-1');
+  const adminHeader = authHeader('Admin', 'admin-user-1');
   const doctorHeader = authHeader('Doctor', 'doctor-user-1');
   const dataEntryHeader = authHeader('Data Entry', 'data-entry-1');
 
-  const blockedRoutes: Array<{ method: 'get' | 'post' | 'patch' | 'put' | 'delete'; path: string }> = [
+  const currentYear = new Date().getFullYear();
+
+  const blockedDriverRoutes: Array<{ method: 'get' | 'post' | 'patch' | 'put' | 'delete'; path: string }> = [
     { method: 'get', path: '/api/cases' },
+    { method: 'post', path: '/api/cases' },
     { method: 'get', path: '/api/cases/next-number' },
     { method: 'get', path: '/api/cases/export' },
     { method: 'get', path: '/api/cases/case-1' },
     { method: 'patch', path: '/api/cases/case-1' },
     { method: 'post', path: '/api/cases/case-1/qr' },
+    { method: 'get', path: '/api/field-reports' },
+    { method: 'get', path: '/api/field-reports/count' },
+    { method: 'get', path: '/api/field-reports/fr-1' },
+    { method: 'delete', path: '/api/field-reports/fr-1' },
     { method: 'get', path: '/api/animals' },
     { method: 'post', path: '/api/animals' },
     { method: 'get', path: '/api/wildlife' },
@@ -42,7 +50,7 @@ describe('Driver role security, field-report intake, and doctor completion', () 
     { method: 'get', path: '/api/search?q=dog' },
   ];
 
-  it.each(blockedRoutes)('returns 403 for Driver on $method $path', async ({ method, path }) => {
+  it.each(blockedDriverRoutes)('returns 403 for Driver on $method $path', async ({ method, path }) => {
     const res = await (request(app) as any)[method](path).set(driverHeader).send({});
     expect(res.status).toBe(403);
   });
@@ -66,72 +74,70 @@ describe('Driver role security, field-report intake, and doctor completion', () 
     expect(res.body.role).toBe('Driver');
   });
 
-  it('creates a field_reported case with N/A placeholders, ignores extra fields, and preserves Kannada UTF-8', async () => {
-    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([]);
-    (prismaMock.case.create as jest.Mock).mockImplementation(async ({ data }: any) => ({
+  it('rejects non-Driver roles from POST /api/field-reports with 403', async () => {
+    for (const header of [adminHeader, doctorHeader, dataEntryHeader]) {
+      const res = await request(app).post('/api/field-reports').set(header).send({});
+      expect(res.status).toBe(403);
+    }
+  });
+
+  it('creates a staging field_report with server-assigned caseNumber, ignores spoofed fields, and preserves Kannada UTF-8', async () => {
+    (prismaMock.$transaction as jest.Mock).mockImplementation(async (fn: any) => fn(prismaMock));
+    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([{ caseNumber: `PFA-${currentYear}-001` }] as any);
+    (prismaMock.fieldReport.findMany as jest.Mock).mockResolvedValue([] as any);
+    (prismaMock.fieldReport.create as jest.Mock).mockImplementation(async ({ data }: any) => ({
+      id: 'fr-new-1',
       ...data,
-      createdAt: new Date('2026-12-04T09:00:00.000Z'),
+      createdAt: new Date('2026-12-05T09:00:00.000Z'),
     }));
 
     const res = await request(app)
-      .post('/api/cases')
+      .post('/api/field-reports')
       .set(driverHeader)
       .send({
-        caseNumber: 'PFA-2026-099',
-        rescueDateTime: '2026-12-04 14:30',
+        rescuedAt: '2026-12-05 14:30',
         rescueArea: 'ಗೋಕುಲಂ',
-        detailedAddress: '3ನೇ ಕ್ರಾಸ್ ಹತ್ತಿರ',
+        address: '3ನೇ ಕ್ರಾಸ್ ಹತ್ತಿರ',
         reporterName: 'ಸುರೇಶ್',
         reporterPhone: '9876543210',
         reporterAddress: 'ಮೈಸೂರು',
         animalType: 'Dog',
-        // Spoofed fields that must be ignored/forced:
-        status: 'closed',
-        intakeStage: 'complete',
-        reportedById: 'attacker-id',
-        hasNoseVector: true,
-        biometricStatus: 'enrolled',
-        imageUrl: '/api/uploads/spoof.jpg',
+        // Spoofed fields that must be ignored:
+        caseNumber: 'SPOOF-999',
+        submittedById: 'attacker-id',
       });
 
     expect(res.status).toBe(201);
-    expect(prismaMock.case.create).toHaveBeenCalledWith(
+    expect(res.body.caseNumber).toBe(`PFA-${currentYear}-002`);
+    expect(prismaMock.fieldReport.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          caseNumber: 'PFA-2026-099',
-          status: 'open',
-          intakeStage: 'field_reported',
-          reportedById: 'driver-user-1',
-          hasNoseVector: false,
-          hasBodyVector: false,
-          biometricStatus: 'none',
-          imageUrl: null,
-          location: 'ಗೋಕುಲಂ, 3ನೇ ಕ್ರಾಸ್ ಹತ್ತಿರ',
+          caseNumber: `PFA-${currentYear}-002`,
+          rescueArea: 'ಗೋಕುಲಂ',
+          address: '3ನೇ ಕ್ರಾಸ್ ಹತ್ತಿರ',
+          reporterName: 'ಸುರೇಶ್',
+          reporterPhone: '9876543210',
+          submittedById: 'driver-user-1',
         }),
       })
     );
-    expect(res.body.description).toContain('Age: N/A');
-    expect(res.body.description).toContain('Gender: N/A');
-    expect(res.body.description).not.toContain('NaN');
-    expect(res.body.description).toContain('ಸುರೇಶ್ (9876543210)');
-    expect(res.body.intakeStage).toBe('field_reported');
+    expect(prismaMock.case.create).not.toHaveBeenCalled();
   });
 
-  it('returns 400 for Driver POST /api/cases when a required field is missing or phone is invalid', async () => {
+  it('returns 400 for Driver POST /api/field-reports on missing fields or invalid phone', async () => {
     const missingRes = await request(app)
-      .post('/api/cases')
+      .post('/api/field-reports')
       .set(driverHeader)
-      .send({ caseNumber: 'PFA-2026-100', animalType: 'Dog' });
+      .send({ animalType: 'Dog' });
     expect(missingRes.status).toBe(400);
 
     const badPhoneRes = await request(app)
-      .post('/api/cases')
+      .post('/api/field-reports')
       .set(driverHeader)
       .send({
-        caseNumber: 'PFA-2026-100',
-        rescueDateTime: '2026-12-04 14:30',
+        rescuedAt: '2026-12-05 14:30',
         rescueArea: 'Gokulam',
-        detailedAddress: 'Main Road',
+        address: 'Main Road',
         reporterName: 'Raju',
         reporterPhone: '12345',
         reporterAddress: 'Mysuru',
@@ -140,77 +146,130 @@ describe('Driver role security, field-report intake, and doctor completion', () 
     expect(badPhoneRes.status).toBe(400);
   });
 
-  it('returns 409 for Driver POST /api/cases on duplicate caseNumber', async () => {
-    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([{ id: 'c1', caseNumber: 'PFA-2026-099' }] as any);
-    const res = await request(app)
-      .post('/api/cases')
-      .set(driverHeader)
-      .send({
-        caseNumber: 'PFA-2026-099',
-        rescueDateTime: '2026-12-04 14:30',
-        rescueArea: 'Gokulam',
-        detailedAddress: 'Main Road',
-        reporterName: 'Raju',
-        reporterPhone: '9876543210',
-        reporterAddress: 'Mysuru',
-        animalType: 'Dog',
-      });
-    expect(res.status).toBe(409);
+  it('allocates 10 distinct case numbers across 10 parallel Driver submissions', async () => {
+    const allocated: string[] = [];
+    let lockChain = Promise.resolve();
+    (prismaMock.$transaction as jest.Mock).mockImplementation(async (fn: any) => {
+      const run = lockChain.then(() => fn(prismaMock));
+      lockChain = run.then(
+        () => undefined,
+        () => undefined
+      );
+      return run;
+    });
+    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([] as any);
+    (prismaMock.fieldReport.findMany as jest.Mock).mockImplementation(async () =>
+      allocated.map(num => ({ caseNumber: num })) as any
+    );
+    (prismaMock.fieldReport.create as jest.Mock).mockImplementation(async ({ data }: any) => {
+      allocated.push(data.caseNumber);
+      return { id: `fr-${allocated.length}`, ...data };
+    });
+
+    const payload = {
+      rescuedAt: '2026-12-05 14:30',
+      rescueArea: 'Gokulam',
+      address: 'Main Road',
+      reporterName: 'Raju',
+      reporterPhone: '9876543210',
+      reporterAddress: 'Mysuru',
+      animalType: 'Dog',
+    };
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () => request(app).post('/api/field-reports').set(driverHeader).send(payload))
+    );
+
+    expect(responses.every(r => r.status === 201)).toBe(true);
+    const numbers = responses.map(r => r.body.caseNumber);
+    expect(new Set(numbers).size).toBe(10);
+    expect(numbers).toContain(`PFA-${currentYear}-001`);
+    expect(numbers).toContain(`PFA-${currentYear}-010`);
   });
 
-  it('transitions field_reported to complete when a Doctor saves clinical details', async () => {
-    (prismaMock.case.findUnique as jest.Mock).mockResolvedValue({
-      id: 'case-field-1',
-      caseNumber: 'PFA-2026-099',
-      title: 'Dog Rescue - PFA-2026-099',
-      intakeStage: 'field_reported',
-      hasNoseVector: false,
-      hasBodyVector: false,
+  it('skips numbers reserved in field_reports for doctor-side GET /api/cases/next-number', async () => {
+    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([{ caseNumber: `PFA-${currentYear}-001` }] as any);
+    (prismaMock.fieldReport.findMany as jest.Mock).mockResolvedValue([{ caseNumber: `PFA-${currentYear}-002` }] as any);
+
+    const res = await request(app).get('/api/cases/next-number').set(doctorHeader);
+    expect(res.status).toBe(200);
+    expect(res.body.caseNumber).toBe(`PFA-${currentYear}-003`);
+  });
+
+  it('enforces staff permissions on /api/field-reports GET, /count, and DELETE', async () => {
+    (prismaMock.fieldReport.findMany as jest.Mock).mockResolvedValue([] as any);
+    (prismaMock.fieldReport.count as jest.Mock).mockResolvedValue(2);
+    (prismaMock.fieldReport.findUnique as jest.Mock).mockResolvedValue({ id: 'fr-1' } as any);
+
+    expect((await request(app).get('/api/field-reports').set(dataEntryHeader)).status).toBe(200);
+    expect((await request(app).get('/api/field-reports/count').set(doctorHeader)).body).toEqual({ count: 2 });
+    expect((await request(app).delete('/api/field-reports/fr-1').set(dataEntryHeader)).status).toBe(403);
+    expect((await request(app).delete('/api/field-reports/fr-1').set(doctorHeader)).status).toBe(204);
+  });
+
+  it('atomically creates case with report caseNumber and deletes field_report in one transaction', async () => {
+    (prismaMock.fieldReport.findUnique as jest.Mock).mockResolvedValue({
+      id: 'fr-10',
+      caseNumber: `PFA-${currentYear}-010`,
     } as any);
-    (prismaMock.case.update as jest.Mock).mockImplementation(async ({ data }: any) => ({
-      id: 'case-field-1',
-      caseNumber: 'PFA-2026-099',
-      ...data,
-    }));
+    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([] as any);
+    (prismaMock.$transaction as jest.Mock).mockImplementation(async (fn: any) => fn(prismaMock));
+    (prismaMock.fieldReport.deleteMany as jest.Mock).mockResolvedValue({ count: 1 } as any);
+    (prismaMock.case.create as jest.Mock).mockImplementation(async ({ data }: any) => data);
 
     const res = await request(app)
-      .patch('/api/cases/case-field-1')
+      .post('/api/cases')
       .set(doctorHeader)
       .send({
-        description: 'Age: Adult\nGender: Male\n\nMinor leg injury\n\nReporter: Raju (9876543210)\nReporter Address: Mysuru',
-        status: 'under_treatment',
+        fieldReportId: 'fr-10',
+        caseNumber: 'CLIENT-TRIED-TO-CHANGE',
+        title: `Dog Rescue - PFA-${currentYear}-010`,
+        description: 'Age: Adult\nGender: Male',
+        location: 'Gokulam, 3rd Cross',
       });
 
-    expect(res.status).toBe(200);
-    expect(prismaMock.case.update).toHaveBeenCalledWith(
+    expect(res.status).toBe(201);
+    expect(res.body.caseNumber).toBe(`PFA-${currentYear}-010`);
+    expect(prismaMock.$transaction).toHaveBeenCalled();
+    expect(prismaMock.fieldReport.deleteMany).toHaveBeenCalledWith({ where: { id: 'fr-10' } });
+    expect(prismaMock.case.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          intakeStage: 'complete',
-        }),
+        data: expect.not.objectContaining({ fieldReportId: 'fr-10' }),
       })
     );
-    expect(res.body.intakeStage).toBe('complete');
   });
 
-  it('keeps Doctor and Data Entry behavior unchanged', async () => {
-    (prismaMock.case.findMany as jest.Mock).mockResolvedValue([]);
-    (prismaMock.case.count as jest.Mock).mockResolvedValue(0);
-    const listRes = await request(app).get('/api/cases').set(doctorHeader);
-    expect(listRes.status).toBe(200);
+  it('leaves field_report intact on duplicate failure and returns 409 when registering a consumed report', async () => {
+    (prismaMock.fieldReport.findUnique as jest.Mock).mockResolvedValueOnce({
+      id: 'fr-11',
+      caseNumber: `PFA-${currentYear}-011`,
+    } as any);
+    (prismaMock.case.findMany as jest.Mock).mockResolvedValueOnce([{ id: 'c-dup', caseNumber: `PFA-${currentYear}-011` }] as any);
 
-    (prismaMock.case.create as jest.Mock).mockImplementation(async ({ data }: any) => ({
-      ...data,
-      intakeStage: 'complete',
-    }));
-    const createRes = await request(app)
+    const dupRes = await request(app)
       .post('/api/cases')
-      .set(dataEntryHeader)
+      .set(doctorHeader)
       .send({
-        caseNumber: 'PFA-2026-101',
-        title: 'Cat Rescue - PFA-2026-101',
-        description: 'Healthy cat',
-        location: 'Hebbal',
+        fieldReportId: 'fr-11',
+        title: `Dog Rescue - PFA-${currentYear}-011`,
+        description: 'Notes',
+        location: 'Gokulam',
       });
-    expect(createRes.status).toBe(201);
+    expect(dupRes.status).toBe(409);
+    expect(prismaMock.fieldReport.deleteMany).not.toHaveBeenCalled();
+
+    // Already consumed report
+    (prismaMock.fieldReport.findUnique as jest.Mock).mockResolvedValueOnce(null);
+    const secondRes = await request(app)
+      .post('/api/cases')
+      .set(doctorHeader)
+      .send({
+        fieldReportId: 'fr-11',
+        title: `Dog Rescue - PFA-${currentYear}-011`,
+        description: 'Notes',
+        location: 'Gokulam',
+      });
+    expect(secondRes.status).toBe(409);
+    expect(prismaMock.case.create).not.toHaveBeenCalled();
   });
 });

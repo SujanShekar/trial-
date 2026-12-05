@@ -22,6 +22,7 @@ import abcRecordRoutes from './routes/abc-record.routes';
 import createMiscRouter from './routes/misc.routes';
 import biometricRoutes from './routes/biometrics.routes';
 import publicCaseRoutes from './routes/publicCase.routes';
+import fieldReportRoutes from './routes/fieldReport.routes';
 import { requireAuth } from './middleware/requireAuth';
 import { requireRole } from './middleware/requireRole';
 
@@ -66,16 +67,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/public/cases', publicCaseRoutes);
 app.use('/api', requireAuth);
 app.use('/api/animals', requireRole(['Admin', 'Doctor']), animalRoutes);
-app.use(
-  '/api/cases',
-  (req, res, next) =>
-    requireRole(
-      req.method === 'POST' && req.path === '/'
-        ? ['Admin', 'Doctor', 'Data Entry', 'Driver']
-        : ['Admin', 'Doctor', 'Data Entry']
-    )(req, res, next),
-  caseRoutes
-);
+app.use('/api/cases', requireRole(['Admin', 'Doctor', 'Data Entry']), caseRoutes);
+app.use('/api/field-reports', fieldReportRoutes);
 app.use('/api/wildlife', requireRole(['Admin', 'Doctor', 'Data Entry']), wildlifeRoutes);
 app.use('/api/staff', (req, res, next) =>
   requireRole(req.method === 'GET' ? ['Admin', 'Doctor'] : ['Admin'])(req, res, next),

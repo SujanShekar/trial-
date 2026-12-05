@@ -359,7 +359,6 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
 
   // -- ADVANCED FILTERS --
   const [filterStatus, setFilterStatus] = useState('All');
-  const [filterIntakeStage, setFilterIntakeStage] = useState('All');
   const [filterYear, setFilterYear] = useState('All');
   const [filterMonth, setFilterMonth] = useState('All');
   const [filterTimeRange, setFilterTimeRange] = useState('All');
@@ -381,7 +380,6 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
         limit: PAGE_SIZE.toString(),
         search: debouncedSearchTerm,
         status: filterStatus,
-        intakeStage: filterIntakeStage,
         year: filterYear,
         month: filterMonth,
         timeRange: filterTimeRange,
@@ -403,7 +401,7 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
 
   useEffect(() => {
     fetchCases();
-  }, [currentPage, debouncedSearchTerm, filterStatus, filterIntakeStage, filterYear, filterMonth, filterTimeRange]);
+  }, [currentPage, debouncedSearchTerm, filterStatus, filterYear, filterMonth, filterTimeRange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearchTerm(searchTerm), 400);
@@ -431,7 +429,7 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterStatus, filterIntakeStage, filterYear, filterMonth, filterTimeRange]);
+  }, [searchTerm, filterStatus, filterYear, filterMonth, filterTimeRange]);
 
   const uniqueCategories = useMemo(() => {
     const cats = new Set(medicines.map(m => m.category));
@@ -486,7 +484,6 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
   const resetFilters = () => {
     setSearchTerm('');
     setFilterStatus('All');
-    setFilterIntakeStage('All');
     setFilterYear('All');
     setFilterMonth('All');
     setFilterTimeRange('All');
@@ -552,22 +549,6 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
             >
               <option value="All">All Statuses</option>
               {Object.values(CaseStatus).map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <ChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          </div>
-
-          {/* Intake Stage Filter */}
-          <div className="relative md:col-span-2">
-            <Filter size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <select
-              aria-label="Intake stage filter"
-              className="w-full pl-10 pr-10 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl focus:outline-none text-sm font-bold text-slate-700 appearance-none shadow-sm"
-              value={filterIntakeStage}
-              onChange={(e) => setFilterIntakeStage(e.target.value)}
-            >
-              <option value="All">All Intake Stages</option>
-              <option value="field_reported">Awaiting clinical details</option>
-              <option value="complete">Complete</option>
             </select>
             <ChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           </div>
@@ -648,14 +629,7 @@ const CasesPage: React.FC<CasesPageProps> = ({ user }) => {
                       <div className="w-1 h-10 bg-[#005F54] rounded-full opacity-0 group-hover:opacity-100 transition-opacity"></div>
                       <div>
                         <p className="text-base font-black text-slate-900 tracking-tight leading-none mb-2">{c.title}</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge status={c.status as CaseStatus} />
-                          {c.intakeStage === 'field_reported' && (
-                            <span className="inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase bg-amber-100 text-amber-800 border border-amber-200">
-                              Awaiting clinical details
-                            </span>
-                          )}
-                        </div>
+                        <StatusBadge status={c.status as CaseStatus} />
                         <div className="mt-2"><BiometricBadge caseItem={c} /></div>
                       </div>
                     </div>

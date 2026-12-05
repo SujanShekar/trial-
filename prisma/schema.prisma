@@ -38,8 +38,9 @@ model User {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
-  cases     Case[]   @relation("ReportedBy")
-  adoptions Adoption[]
+  cases        Case[]        @relation("ReportedBy")
+  adoptions    Adoption[]
+  fieldReports FieldReport[] @relation("SubmittedFieldReports")
 
   @@map("users")
 }
@@ -83,7 +84,6 @@ model Case {
   biometricAttempts Int   @default(0) @map("biometric_attempts")
   biometricUpdatedAt DateTime? @map("biometric_updated_at")
   qrCodeDataUrl String?  @map("qr_code_data_url")
-  intakeStage String     @default("complete") @map("intake_stage")
   createdAt   DateTime   @default(now()) @map("created_at")
 
   reporter    User?      @relation("ReportedBy", fields: [reportedById], references: [id])
@@ -91,6 +91,25 @@ model Case {
 
   @@map("cases")
   @@index([biometricStatus])
+}
+
+model FieldReport {
+  id               String   @id @default(uuid())
+  caseNumber       String   @unique @map("case_number")
+  rescuedAt        DateTime @map("rescued_at")
+  rescueArea       String   @map("rescue_area")
+  address          String
+  reporterName     String   @map("reporter_name")
+  reporterPhone    String   @map("reporter_phone")
+  reporterAddress  String   @map("reporter_address")
+  animalType       String   @map("animal_type")
+  customAnimalType String?  @map("custom_animal_type")
+  submittedById    String?  @map("submitted_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  submittedBy      User?    @relation("SubmittedFieldReports", fields: [submittedById], references: [id], onDelete: SetNull)
+
+  @@map("field_reports")
 }
 
 model ClinicalEntry {

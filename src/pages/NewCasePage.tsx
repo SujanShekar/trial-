@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { MYSURU_AREAS as GLOBAL_MYSURU_AREAS } from '../constants';
-import { Case, CaseStatus } from '../types';
+import { Case, CaseStatus, FieldReport } from '../types';
 import { uploadFile, base64ToFile } from '../lib/storage';
 import { apiFetch } from '../lib/api';
 import { downloadQrStrip, printQrStrip } from '../lib/qr';
@@ -41,11 +41,13 @@ const NewCasePage: React.FC = () => {
   const bodyVideoInputRef = useRef<HTMLInputElement>(null);
   const noseVideoInputRef = useRef<HTMLInputElement>(null);
 
-  // Skip selection view if coming from declaration redirection
+  // Skip selection view if coming from declaration redirection or driver field report
   const fromDeclaration = location.state?.fromDeclaration || false;
   const declarerData = location.state?.declarerData || null;
+  const fieldReport = (location.state?.fieldReport as FieldReport | undefined) || null;
+  const fromFieldReport = Boolean(location.state?.fromFieldReport && fieldReport);
 
-  const [isSelectionView, setIsSelectionView] = useState(!fromDeclaration);
+  const [isSelectionView, setIsSelectionView] = useState(!fromDeclaration && !fromFieldReport);
   const [availableAreas, setAvailableAreas] = useState<string[]>(GLOBAL_MYSURU_AREAS);
   const [areaSearch, setAreaSearch] = useState('');
   const [showAreaSuggestions, setShowAreaSuggestions] = useState(false);
@@ -84,13 +86,40 @@ const NewCasePage: React.FC = () => {
   });
 
   useEffect(() => {
+    if (fromFieldReport) return;
     apiFetch('/api/cases/next-number')
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data?.caseNumber) setFormData(prev => prev.caseNumber ? prev : { ...prev, caseNumber: data.caseNumber });
       })
       .catch(() => undefined);
-  }, []);
+  }, [fromFieldReport]);
+
+  useEffect(() => {
+    if (!fromFieldReport || !fieldReport) return;
+    const rescuedDate = fieldReport.rescuedAt ? new Date(fieldReport.rescuedAt) : null;
+    const formattedRescuedAt =
+      rescuedDate && !Number.isNaN(rescuedDate.getTime())
+        ? `${rescuedDate.toISOString().split('T')[0]} ${rescuedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`
+        : getFormattedNow();
+    const area = fieldReport.rescueArea || '';
+    if (area && !availableAreas.includes(area)) {
+      setAvailableAreas(prev => [...prev, area].sort());
+    }
+    setAreaSearch(area);
+    setFormData(prev => ({
+      ...prev,
+      caseNumber: fieldReport.caseNumber,
+      dateTime: formattedRescuedAt,
+      rescueArea: area,
+      detailedAddress: fieldReport.address || '',
+      compName: fieldReport.reporterName || '',
+      compPhone: fieldReport.reporterPhone || '',
+      compAddress: fieldReport.reporterAddress || '',
+      animalType: ['Dog', 'Cat', 'Cow'].includes(fieldReport.animalType) ? fieldReport.animalType : 'Other',
+      customAnimalType: fieldReport.animalType === 'Other' ? fieldReport.customAnimalType || '' : '',
+    }));
+  }, [fromFieldReport, fieldReport]);
 
   // Handle outside clicks to close area dropdown
   useEffect(() => {
@@ -328,14 +357,16 @@ Reporter Address: ${trimmedCompAddress}`,
     let submitError: { status: number; error: string; errors?: { nose?: string; body?: string } } | null = null;
     let savedCase: Case | null = null;
     try {
-      savedCase = hasVideos
-        ? await addCase(newCase, {
-          noseVideo: selectedNoseVideo,
-          bodyVideo: selectedBodyVideo,
-          animalType: finalAnimalType,
-          onError: (err) => { submitError = err; },
-        })
-        : await addCase(newCase);
+      savedCase =
+        hasVideos || fromFieldReport
+          ? await addCase(newCase, {
+              noseVideo: selectedNoseVideo,
+              bodyVideo: selectedBodyVideo,
+              animalType: finalAnimalType,
+              ...(fieldReport?.id ? { fieldReportId: fieldReport.id } : {}),
+              onError: (err) => { submitError = err; },
+            })
+          : await addCase(newCase);
     } finally {
       setIsProcessingVideos(false);
     }
@@ -350,11 +381,14 @@ Reporter Address: ${trimmedCompAddress}`,
       } else if (submitError?.status === 409 && submitError.error.toLowerCase().includes('vector')) {
         setVideoErrors({ general: submitError.error });
       } else {
-        setCaseNumberError('Case number already exists. Please choose a different number.');
+        setCaseNumberError(submitError?.error || 'Case number already exists. Please choose a different number.');
       }
       return;
     }
 
+    if (fromFieldReport) {
+      window.dispatchEvent(new Event('pfa-field-reports-updated'));
+    }
     setRegisteredCase(savedCase);
   }
 
@@ -543,11 +577,15 @@ Reporter Address: ${trimmedCompAddress}`,
                 <input
                   required
                   id="caseNumber"
-
+                  readOnly={fromFieldReport}
                   placeholder="Enter Case ID..."
-                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#005F54]/5 focus:border-[#005F54] focus:outline-none transition-all text-sm font-bold text-black placeholder:text-slate-300"
+                  className={`w-full px-5 py-4 border rounded-2xl focus:ring-4 focus:ring-[#005F54]/5 focus:border-[#005F54] focus:outline-none transition-all text-sm font-bold placeholder:text-slate-300 ${
+                    fromFieldReport
+                      ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
+                      : 'bg-slate-50 border-slate-200 text-black'
+                  }`}
                   value={formData.caseNumber}
-                  onChange={e => { setFormData({ ...formData, caseNumber: e.target.value }); setCaseNumberError(''); }}
+                  onChange={e => { if (!fromFieldReport) { setFormData({ ...formData, caseNumber: e.target.value }); setCaseNumberError(''); } }}
                 />
                 {caseNumberError && <p className="mt-2 text-xs font-bold text-rose-600">{caseNumberError}</p>}
               </div>

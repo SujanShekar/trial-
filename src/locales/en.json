@@ -79,8 +79,22 @@
     "duplicateCaseError": "Case number already exists. Please use a different number.",
     "submitFailed": "Could not submit field report. Please check your details and try again.",
     "successTitle": "Rescue Reported",
-    "successMessage": "The field report has been saved. A doctor will complete the clinical details.",
-    "caseNumberLabel": "Case Number",
+    "successMessage": "The field report has been saved. A doctor will complete the case registration.",
+    "caseNumberLabel": "Reference Case Number",
     "reportAnother": "Report another rescue"
+  },
+  "nav": {
+    "driverReports": "Driver Reports"
+  },
+  "dashboard": {
+    "driverReportsCard": "Driver reports awaiting registration"
+  },
+  "driverReports": {
+    "title": "Driver Reports",
+    "subtitle": "Pending field rescue reports awaiting clinical completion.",
+    "empty": "No pending driver reports.",
+    "registerCase": "Register case",
+    "discard": "Discard",
+    "confirmDiscard": "Discard this driver field report? This cannot be undone."
   }
 }

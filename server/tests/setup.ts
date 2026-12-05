@@ -12,10 +12,28 @@ jest.mock('../db', () => ({
 }));
 
 export const prismaMock = prisma as unknown as DeepMockProxy<PrismaClient>;
-export const authHeader = (role: 'Admin' | 'Doctor' | 'Data Entry' | 'Driver' = 'Admin', userId = `${role.toLowerCase().replace(' ', '-')}-1`) => ({
-  Authorization: `Bearer ${issueAuthToken(userId, role)}`,
-});
+const testUserRoles = new Map<string, string>();
+
+export const authHeader = (role: 'Admin' | 'Doctor' | 'Data Entry' | 'Driver' = 'Admin', userId = `${role.toLowerCase().replace(' ', '-')}-1`) => {
+  testUserRoles.set(userId, role);
+  return {
+    Authorization: `Bearer ${issueAuthToken(userId, role)}`,
+  };
+};
+
+const inferRoleFromId = (id: string) => {
+  const lower = id.toLowerCase();
+  if (lower.includes('driver')) return 'Driver';
+  if (lower.includes('doctor')) return 'Doctor';
+  if (lower.includes('entry')) return 'Data Entry';
+  return 'Admin';
+};
 
 beforeEach(() => {
   mockReset(prismaMock);
+  prismaMock.user.findUnique.mockImplementation((({ where }: any) => {
+    if (!where?.id) return Promise.resolve(null);
+    const role = testUserRoles.get(where.id) ?? inferRoleFromId(where.id);
+    return Promise.resolve({ id: where.id, isActive: true, role });
+  }) as any);
 });

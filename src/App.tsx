@@ -31,6 +31,7 @@ import {
   Sparkles,
   AlertCircle,
   UserLock,
+  Truck,
 } from "lucide-react";
 
 import LoginPage from "./pages/LoginPage";
@@ -46,6 +47,7 @@ import NewCasePage from "./pages/NewCasePage";
 import EditCasePage from "./pages/EditCasePage";
 import QrCodesPage from "./pages/QrCodesPage";
 import DriverFieldReportPage from "./pages/DriverFieldReportPage";
+import DriverReportsPage from "./pages/DriverReportsPage";
 import LanguageToggle from "./components/LanguageToggle";
 import ABCPage from "./pages/ABCPage";
 import NewClinicalEntryPage from "./pages/NewClinicalEntryPage";
@@ -68,6 +70,7 @@ interface SidebarLinkProps {
   icon: any;
   label: string;
   collapsed: boolean;
+  badgeCount?: number;
   onNavigate?: () => void;
 }
 
@@ -80,6 +83,7 @@ const SidebarLink: React.FC<SidebarLinkProps> = ({
   icon: Icon,
   label,
   collapsed,
+  badgeCount,
   onNavigate,
 }) => {
   const location = useLocation();
@@ -96,7 +100,16 @@ const SidebarLink: React.FC<SidebarLinkProps> = ({
       }`}
     >
       <Icon size={20} />
-      {!collapsed && <span className="font-medium">{label}</span>}
+      {!collapsed && (
+        <span className="font-medium flex-1 flex items-center justify-between gap-2">
+          <span>{label}</span>
+          {typeof badgeCount === "number" && badgeCount > 0 && (
+            <span className="rounded-full bg-amber-500 text-white text-[10px] font-black px-2 py-0.5 leading-none">
+              {badgeCount}
+            </span>
+          )}
+        </span>
+      )}
     </Link>
   );
 };
@@ -104,6 +117,7 @@ const SidebarLink: React.FC<SidebarLinkProps> = ({
 const navigationItems = [
   { to: "/", icon: LayoutDashboard, label: "Home", roles: ["Admin", "Doctor", "Data Entry"] },
   { to: "/cases", icon: BriefcaseMedical, label: "Rescues", roles: ["Admin", "Doctor"] },
+  { to: "/field-reports", icon: Truck, label: "Driver Reports", roles: ["Admin", "Doctor", "Data Entry"] },
   { to: "/declaration", icon: FileSignature, label: "Declaration Form", roles: ["Admin", "Data Entry"] },
   { to: "/inventory", icon: Pill, label: "Medicines", roles: ["Admin", "Doctor", "Data Entry"] },
   { to: "/housekeeping", icon: Sparkles, label: "Housekeeping", roles: ["Admin", "Data Entry"] },
@@ -117,11 +131,45 @@ const navigationItems = [
   { to: "/admin", icon: UserLock, label: "Admin", roles: ["Admin"] },
 ];
 
-const NavigationLinks: React.FC<{ user: User; collapsed?: boolean; onNavigate?: () => void }> = ({ user, collapsed = false, onNavigate }) => (
-  <>{navigationItems.filter(item => item.roles.includes(user.role)).map(item => (
-    <SidebarLink key={item.to} {...item} collapsed={collapsed} onNavigate={onNavigate} />
-  ))}</>
-);
+const NavigationLinks: React.FC<{ user: User; collapsed?: boolean; onNavigate?: () => void }> = ({ user, collapsed = false, onNavigate }) => {
+  const [fieldReportCount, setFieldReportCount] = useState<number>(0);
+  const canSeeReports = ["Admin", "Doctor", "Data Entry"].includes(user.role);
+
+  useEffect(() => {
+    if (!canSeeReports) return;
+    let active = true;
+    const fetchCount = () => {
+      apiFetch("/api/field-reports/count")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && typeof data?.count === "number") setFieldReportCount(data.count);
+        })
+        .catch(() => undefined);
+    };
+    fetchCount();
+    window.addEventListener("pfa-field-reports-updated", fetchCount);
+    return () => {
+      active = false;
+      window.removeEventListener("pfa-field-reports-updated", fetchCount);
+    };
+  }, [canSeeReports]);
+
+  return (
+    <>
+      {navigationItems
+        .filter((item) => item.roles.includes(user.role))
+        .map((item) => (
+          <SidebarLink
+            key={item.to}
+            {...item}
+            badgeCount={item.to === "/field-reports" ? fieldReportCount : undefined}
+            collapsed={collapsed}
+            onNavigate={onNavigate}
+          />
+        ))}
+    </>
+  );
+};
 
 export const MobileDrawer: React.FC<{ user: User; open: boolean; onClose: () => void; onLogout: () => void }> = ({ user, open, onClose, onLogout }) => {
   const location = useLocation();
@@ -593,6 +641,7 @@ const App: React.FC = () => {
                     <Route path="/" element={<DashboardPage user={user} />} />
                     <Route path="/search" element={<SearchResultsPage />} />
                     <Route path="/cases" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><CasesPage user={user} /></RequireRole>} />
+                    <Route path="/field-reports" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><DriverReportsPage user={user} /></RequireRole>} />
                     <Route path="/qr" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><QrCodesPage /></RequireRole>} />
                     <Route path="/wildlife" element={<RequireRole user={user} allowedRoles={['Admin', 'Doctor', 'Data Entry']}><WildlifePage /></RequireRole>} />
                     <Route

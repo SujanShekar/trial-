@@ -63,8 +63,23 @@ export interface Case {
   biometricAttempts?: number;
   biometricUpdatedAt?: string;
   qrCodeDataUrl?: string | null;
-  intakeStage?: 'field_reported' | 'complete' | string;
   createdAt?: string;
+}
+
+export interface FieldReport {
+  id: string;
+  caseNumber: string;
+  rescuedAt: string;
+  rescueArea: string;
+  address: string;
+  reporterName: string;
+  reporterPhone: string;
+  reporterAddress: string;
+  animalType: string;
+  customAnimalType?: string | null;
+  submittedById?: string | null;
+  submittedBy?: { id: string; fullName: string; email?: string; role?: string } | null;
+  createdAt: string;
 }
 
 export interface ClinicalEntry {

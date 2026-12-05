@@ -55,7 +55,8 @@ describe('Deep API Logic & Edge Cases', () => {
 
       const res = await request(app)
         .post('/api/auth/register')
-        .send({ email: 'duplicate@example.com', password: '123' });
+        .set(authHeader('Admin'))
+        .send({ fullName: 'Dup', email: 'duplicate@example.com', role: 'Doctor', password: '123' });
 
       expect(res.status).toBe(409);
       expect(res.body).toHaveProperty('error', 'Email already exists');

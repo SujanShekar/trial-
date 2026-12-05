@@ -4,7 +4,7 @@ A comprehensive portal for managing animal rescues, clinical cases, wildlife, in
 
 ## Features
 
-- **Rescue Management**: Track cases from field reporting to clinical recovery, including two-stage intake (`field_reported` by Drivers → `complete` by Doctors).
+- **Rescue Management**: Track cases from field reporting to clinical recovery, using a `field_reports` staging table for Driver submissions before atomic Doctor case registration.
 - **Driver Field Intake & Kannada Support**: Mobile-first rescue reporting screen (`/field-report`) for ambulance drivers with an `English | ಕನ್ನಡ` toggle (`react-i18next` + locally bundled `@fontsource/noto-sans-kannada`).
 - **Dog Biometric Identification**: Synchronous nose & body video enrollment during dog intake/edit and photo-based dog matching (`Nose` / `Body`) via the local FastAPI biometric engine.
 - **QR Code Strips & Public Lookup**: Automatic generation of 2cm × 28cm URL-encoded QR strips (`qr_generator.py`), a Dashboard **QR** directory (`/qr`) with download/print, and a sanitized public read-only endpoint (`GET /api/public/cases/:caseNumber`).
@@ -139,8 +139,8 @@ npx jest --selectProjects client
 
 ## Project Structure
 
-- `server/`: Express backend modules and API routes (including `routes/publicCase.routes.ts` and `services/qr.ts`).
-- `src/`: React frontend source code (`locales/en.json`, `locales/kn.json`, `pages/DriverFieldReportPage.tsx`, `pages/QrCodesPage.tsx`, etc.).
+- `server/`: Express backend modules and API routes (including `routes/fieldReport.routes.ts`, `routes/publicCase.routes.ts`, and `services/qr.ts`).
+- `src/`: React frontend source code (`locales/en.json`, `locales/kn.json`, `pages/DriverFieldReportPage.tsx`, `pages/DriverReportsPage.tsx`, `pages/QrCodesPage.tsx`, etc.).
 - `prisma/`: Database schema and migrations.
 - `vidog_pure_cosine_similarity/`: Local Python FastAPI biometric & QR service (`api.py`, `qr_generator.py`, `checkpoints/`, `data/gallery_v2/`).
 - `scripts/`: Maintenance & admin CLI utilities (including `delete-case.ts`).
@@ -151,4 +151,4 @@ npx jest --selectProjects client
 
 - **Data Sanitization**: Core utility used to strip relational/immutable fields before DB writes, and strict allowlisting on `GET /api/public/cases/:caseNumber` to strip reporter PII.
 - **Mocking**: All tests use mocked database and APIs to ensure isolation.
-- **RBAC**: UI and API routes are restricted based on user roles (`Admin`, `Doctor`, `Data Entry`, and `Driver`, where `Driver` is strictly limited to `POST /api/cases` field reports and own profile/password updates).
+- **RBAC & Auth**: UI and API routes are restricted based on user roles (`Admin`, `Doctor`, `Data Entry`, and `Driver`, where `Driver` is strictly limited to `POST /api/field-reports` and own profile/password updates). `POST /api/auth/register` requires an Admin token, and `requireAuth` verifies live `isActive` and `role` in PostgreSQL on every request.

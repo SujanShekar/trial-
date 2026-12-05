@@ -23,10 +23,9 @@ const getFormattedNow = () => {
 
 type FieldErrors = Partial<
   Record<
-    | 'caseNumber'
-    | 'rescueDateTime'
+    | 'rescuedAt'
     | 'rescueArea'
-    | 'detailedAddress'
+    | 'address'
     | 'reporterName'
     | 'reporterPhone'
     | 'reporterAddress'
@@ -47,10 +46,9 @@ const DriverFieldReportPage: React.FC = () => {
   const [customAreaInput, setCustomAreaInput] = useState('');
 
   const [form, setForm] = useState({
-    caseNumber: '',
-    rescueDateTime: getFormattedNow(),
+    rescuedAt: getFormattedNow(),
     rescueArea: '',
-    detailedAddress: '',
+    address: '',
     reporterName: '',
     reporterPhone: '',
     reporterAddress: '',
@@ -104,10 +102,9 @@ const DriverFieldReportPage: React.FC = () => {
 
   const validate = (): FieldErrors => {
     const next: FieldErrors = {};
-    if (!form.caseNumber.trim()) next.caseNumber = t('driver.requiredError');
-    if (!form.rescueDateTime.trim()) next.rescueDateTime = t('driver.requiredError');
+    if (!form.rescuedAt.trim()) next.rescuedAt = t('driver.requiredError');
     if (!form.rescueArea.trim()) next.rescueArea = t('driver.requiredError');
-    if (!form.detailedAddress.trim()) next.detailedAddress = t('driver.requiredError');
+    if (!form.address.trim()) next.address = t('driver.requiredError');
     if (!form.reporterName.trim()) next.reporterName = t('driver.requiredError');
     if (!/^[0-9]\d{9}$/.test(form.reporterPhone.trim())) next.reporterPhone = t('driver.phoneError');
     if (!form.reporterAddress.trim()) next.reporterAddress = t('driver.requiredError');
@@ -128,14 +125,13 @@ const DriverFieldReportPage: React.FC = () => {
     setErrors({});
     setIsSubmitting(true);
     try {
-      const res = await apiFetch('/api/cases', {
+      const res = await apiFetch('/api/field-reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          caseNumber: form.caseNumber.trim(),
-          rescueDateTime: form.rescueDateTime.trim(),
+          rescuedAt: form.rescuedAt.trim(),
           rescueArea: form.rescueArea.trim(),
-          detailedAddress: form.detailedAddress.trim(),
+          address: form.address.trim(),
           reporterName: form.reporterName.trim(),
           reporterPhone: form.reporterPhone.trim(),
           reporterAddress: form.reporterAddress.trim(),
@@ -144,11 +140,6 @@ const DriverFieldReportPage: React.FC = () => {
         }),
       });
 
-      if (res.status === 409) {
-        setErrors({ caseNumber: t('driver.duplicateCaseError') });
-        return;
-      }
-
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         setErrors({ form: body.error || t('driver.submitFailed') });
@@ -156,7 +147,7 @@ const DriverFieldReportPage: React.FC = () => {
       }
 
       const created = await res.json();
-      setSubmittedCaseNumber(created.caseNumber || form.caseNumber.trim());
+      setSubmittedCaseNumber(created.caseNumber || '');
     } catch {
       setErrors({ form: t('driver.submitFailed') });
     } finally {
@@ -169,10 +160,9 @@ const DriverFieldReportPage: React.FC = () => {
     setAreaSearch('');
     setErrors({});
     setForm({
-      caseNumber: '',
-      rescueDateTime: getFormattedNow(),
+      rescuedAt: getFormattedNow(),
       rescueArea: '',
-      detailedAddress: '',
+      address: '',
       reporterName: '',
       reporterPhone: '',
       reporterAddress: '',
@@ -240,41 +230,21 @@ const DriverFieldReportPage: React.FC = () => {
             <h2 className="text-base font-black text-slate-800 break-words">{t('driver.rescueSection')}</h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor="driver-caseNumber" className="block text-xs font-bold text-slate-700">
-                {t('driver.caseNumber')} *
-              </label>
-              <input
-                id="driver-caseNumber"
-                type="text"
-                placeholder={t('driver.caseNumberPlaceholder')}
-                value={form.caseNumber}
-                onChange={e => {
-                  setForm({ ...form, caseNumber: e.target.value });
-                  setErrors(prev => ({ ...prev, caseNumber: undefined }));
-                }}
-                className="w-full min-h-11 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#005F54]"
-              />
-              {errors.caseNumber && <p className="text-xs font-bold text-rose-600">{errors.caseNumber}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="driver-rescueDateTime" className="block text-xs font-bold text-slate-700">
-                {t('driver.rescueDateTime')} *
-              </label>
-              <input
-                id="driver-rescueDateTime"
-                type="text"
-                value={form.rescueDateTime}
-                onChange={e => {
-                  setForm({ ...form, rescueDateTime: e.target.value });
-                  setErrors(prev => ({ ...prev, rescueDateTime: undefined }));
-                }}
-                className="w-full min-h-11 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#005F54]"
-              />
-              {errors.rescueDateTime && <p className="text-xs font-bold text-rose-600">{errors.rescueDateTime}</p>}
-            </div>
+          <div className="space-y-1.5">
+            <label htmlFor="driver-rescuedAt" className="block text-xs font-bold text-slate-700">
+              {t('driver.rescueDateTime')} *
+            </label>
+            <input
+              id="driver-rescuedAt"
+              type="text"
+              value={form.rescuedAt}
+              onChange={e => {
+                setForm({ ...form, rescuedAt: e.target.value });
+                setErrors(prev => ({ ...prev, rescuedAt: undefined }));
+              }}
+              className="w-full min-h-11 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#005F54]"
+            />
+            {errors.rescuedAt && <p className="text-xs font-bold text-rose-600">{errors.rescuedAt}</p>}
           </div>
 
           <div className="space-y-1.5 relative" ref={areaRef}>
@@ -350,21 +320,21 @@ const DriverFieldReportPage: React.FC = () => {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="driver-detailedAddress" className="block text-xs font-bold text-slate-700">
+            <label htmlFor="driver-address" className="block text-xs font-bold text-slate-700">
               {t('driver.detailedAddress')} *
             </label>
             <input
-              id="driver-detailedAddress"
+              id="driver-address"
               type="text"
               placeholder={t('driver.detailedAddressPlaceholder')}
-              value={form.detailedAddress}
+              value={form.address}
               onChange={e => {
-                setForm({ ...form, detailedAddress: e.target.value });
-                setErrors(prev => ({ ...prev, detailedAddress: undefined }));
+                setForm({ ...form, address: e.target.value });
+                setErrors(prev => ({ ...prev, address: undefined }));
               }}
               className="w-full min-h-11 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#005F54]"
             />
-            {errors.detailedAddress && <p className="text-xs font-bold text-rose-600">{errors.detailedAddress}</p>}
+            {errors.address && <p className="text-xs font-bold text-rose-600">{errors.address}</p>}
           </div>
         </section>
 

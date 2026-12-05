@@ -10,7 +10,8 @@ import {
   CheckCircle,
   Calendar,
   BarChart3,
-  QrCode
+  QrCode,
+  Truck
 } from 'lucide-react';
 import { CaseStatus, User } from '../types';
 import { useAppContext } from '../context/AppContext';
@@ -55,6 +56,7 @@ const DashboardPage: React.FC<DashboardProps> = ({ user }) => {
   const navigate = useNavigate();
   const { medicines, isLoading } = useAppContext();
   const [stats, setStats] = React.useState<any>(null);
+  const [fieldReportCount, setFieldReportCount] = React.useState<number>(0);
   const [isStatsLoading, setIsStatsLoading] = React.useState(true);
   const isAdmin = user.role === 'Admin';
 
@@ -71,6 +73,13 @@ const DashboardPage: React.FC<DashboardProps> = ({ user }) => {
         console.error('Stats fetch failed', err);
         setIsStatsLoading(false);
       });
+
+    apiFetch('/api/field-reports/count')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (typeof data?.count === 'number') setFieldReportCount(data.count);
+      })
+      .catch(() => undefined);
   }, []);
 
   const recentActivities = useMemo(() => {
@@ -178,6 +187,19 @@ const DashboardPage: React.FC<DashboardProps> = ({ user }) => {
               onClick={() => navigate('/qr')}
               subtext="View, Download & Print"
               isAction={true}
+            />
+            )}
+
+            {/* Tile 6: Driver Reports */}
+            {(user.role === 'Admin' || user.role === 'Doctor' || user.role === 'Data Entry') && (
+            <MainActionTile 
+              title="Driver Reports" 
+              value={`Driver reports awaiting registration: ${fieldReportCount}`} 
+              icon={Truck} 
+              color="bg-amber-600" 
+              onClick={() => navigate('/field-reports')}
+              subtext={fieldReportCount > 0 ? 'Pending clinical intake' : 'All caught up'}
+              alert={fieldReportCount > 0}
             />
             )}
           </div>

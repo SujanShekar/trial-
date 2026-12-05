@@ -9,11 +9,13 @@ const authorization = (userId = 'admin-1', role = 'Admin') => ({
 
 describe('Phase 1 data-integrity safeguards', () => {
   it('does not let an admin deactivate the root account or their own account', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'admin-1', isActive: true, role: 'Admin' } as any);
     prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'root', isRootAdmin: true } as any);
     const root = await request(app).delete('/api/admin/profiles/root').set(authorization());
     expect(root.status).toBe(403);
     expect(root.body.error).toBe('Cannot delete the root admin account');
 
+    prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'admin-1', isActive: true, role: 'Admin' } as any);
     prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'admin-1', isRootAdmin: false } as any);
     const self = await request(app).delete('/api/admin/profiles/admin-1').set(authorization());
     expect(self.status).toBe(403);
@@ -21,6 +23,7 @@ describe('Phase 1 data-integrity safeguards', () => {
   });
 
   it('soft-deactivates profiles and rejects inactive-account login', async () => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'admin-1', isActive: true, role: 'Admin' } as any);
     prismaMock.user.findUnique.mockResolvedValueOnce({ id: 'user-2', isRootAdmin: false } as any);
     prismaMock.user.update.mockResolvedValue({ id: 'user-2', isActive: false } as any);
     const deactivated = await request(app).delete('/api/admin/profiles/user-2').set(authorization());

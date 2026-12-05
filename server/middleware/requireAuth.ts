@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { verifyAuthToken } from '../auth/token';
+import { prisma } from '../db';
 
 declare global {
   namespace Express {
@@ -12,7 +13,7 @@ declare global {
   }
 }
 
-export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+export const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
   const authorization = req.get('authorization');
   const [scheme, token] = authorization?.split(' ') ?? [];
 
@@ -25,6 +26,23 @@ export const requireAuth = (req: Request, res: Response, next: NextFunction) => 
     return res.status(401).json({ error: 'Invalid or expired authentication token' });
   }
 
-  req.user = { id: payload.userId, role: payload.role };
-  next();
+  try {
+    const account = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { isActive: true, role: true },
+    });
+
+    if (!account) {
+      return res.status(401).json({ error: 'Invalid or expired authentication token' });
+    }
+
+    if (account.isActive === false) {
+      return res.status(403).json({ error: 'This account has been deactivated. Please contact an administrator.' });
+    }
+
+    req.user = { id: payload.userId, role: account.role };
+    next();
+  } catch (error) {
+    next(error);
+  }
 };

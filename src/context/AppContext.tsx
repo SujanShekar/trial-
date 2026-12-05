@@ -94,6 +94,7 @@ export interface CaseSubmitOptions {
   noseVideo?: File | null;
   bodyVideo?: File | null;
   animalType?: string;
+  fieldReportId?: string;
   onError?: (err: CaseSubmitError) => void;
 }
 
@@ -291,13 +292,18 @@ export const AppProvider: React.FC<{
         }
       });
       if (options.animalType) form.append('animalType', options.animalType);
+      if (options.fieldReportId) form.append('fieldReportId', options.fieldReportId);
       if (options.noseVideo) form.append('nose_video', options.noseVideo);
       if (options.bodyVideo) form.append('body_video', options.bodyVideo);
       return { body: form };
     }
     return {
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(options?.animalType ? { ...payload, animalType: options.animalType } : payload),
+      body: JSON.stringify({
+        ...payload,
+        ...(options?.animalType ? { animalType: options.animalType } : {}),
+        ...(options?.fieldReportId ? { fieldReportId: options.fieldReportId } : {}),
+      }),
     };
   };
 

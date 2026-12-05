@@ -3,6 +3,10 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../db';
 import { sendError } from '../utils';
 import { issueAuthToken } from '../auth/token';
+import { requireAuth } from '../middleware/requireAuth';
+import { requireRole } from '../middleware/requireRole';
+
+const ALLOWED_ROLES = new Set(['Admin', 'Doctor', 'Data Entry', 'Driver']);
 
 const router = Router();
 
@@ -20,10 +24,13 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-router.post('/register', async (req, res) => {
+router.post('/register', requireAuth, requireRole(['Admin']), async (req, res) => {
   try {
     const { fullName, phone, role, password } = req.body;
     const email = String(req.body.email || '').trim().toLowerCase();
+    if (!fullName || !email || !password || !ALLOWED_ROLES.has(role)) {
+      return res.status(400).json({ error: 'Valid fullName, email, password, and role are required', success: false });
+    }
     if (await prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } })) {
       return res.status(409).json({ error: 'Email already exists', success: false });
     }
