@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import "../i18n";
 import { User } from "../types";
+import LanguageToggle from "../components/LanguageToggle";
 import {
   Eye,
   EyeOff,
@@ -18,6 +21,7 @@ interface LoginPageProps {
 
 const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const { notify } = useNotification();
+  const { t } = useTranslation();
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -105,15 +109,12 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         </div>
 
         <div className="relative z-10 flex flex-col justify-center px-16 lg:px-28 text-white">
-          <h1 className="text-6xl font-black mb-6 leading-tight tracking-tight">
-            People For Animals
-            <br />
-            Mysuru
+          <h1 className="text-6xl font-black mb-6 leading-tight tracking-tight whitespace-pre-line">
+            {t("login.heroTitle")}
           </h1>
 
           <p className="text-xl font-medium max-w-lg opacity-90 leading-relaxed">
-            Join us in making a difference in the lives of animals. Together, we
-            rescue, rehabilitate, and rehome.
+            {t("login.heroSubtitle")}
           </p>
         </div>
       </div>
@@ -121,14 +122,17 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
       {/* Login Side */}
       <div className="flex-1 flex flex-col justify-center items-center p-6 md:p-12 lg:p-24 overflow-y-auto">
         <div className="w-full max-w-lg space-y-10">
+          <div className="flex justify-end">
+            <LanguageToggle />
+          </div>
           {/* Header */}
           <div className="text-left mb-2">
             <h2 className="text-4xl font-black text-slate-900 tracking-tight">
-              Welcome Back
+              {t("login.title")}
             </h2>
 
             <p className="text-slate-500 font-medium text-lg mt-2">
-              Login with your Email
+              {t("login.subtitle")}
             </p>
           </div>
 
@@ -149,7 +153,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               {/* Email */}
               <div className="space-y-2">
                 <label className="text-sm font-black text-slate-800 ml-1">
-                  Email
+                  {t("login.emailLabel")}
                 </label>
 
                 <div className="relative">
@@ -161,7 +165,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   <input
                     type="email"
                     required
-                    placeholder="your.email@example.com"
+                    placeholder={t("login.emailPlaceholder")}
                     className={`w-full pl-12 pr-12 py-4 rounded-2xl border bg-white focus:outline-none focus:ring-2 transition-all text-sm font-bold text-black placeholder:text-slate-300 ${
                       identifier.length > 0
                         ? emailRegex.test(identifier)
@@ -186,7 +190,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
                 {identifier.length > 0 && !emailRegex.test(identifier) && (
                   <p className="text-xs text-rose-500 font-bold ml-1">
-                    Please enter a valid email address
+                    {t("login.invalidEmail")}
                   </p>
                 )}
               </div>
@@ -195,14 +199,14 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               <div className="space-y-2">
                 <div className="flex justify-between items-center ml-1">
                   <label className="text-sm font-black text-slate-800">
-                    Password
+                    {t("login.passwordLabel")}
                   </label>
 
                   <Link
                     to="/forgot-password"
                     className="text-xs font-bold text-[#43937c] hover:underline"
                   >
-                    Forgot Password?
+                    {t("login.forgotPassword")}
                   </Link>
                 </div>
 
@@ -210,7 +214,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   <input
                     type={showPassword ? "text" : "password"}
                     required
-                    placeholder="••••••••"
+                    placeholder={t("login.passwordPlaceholder")}
                     className="w-full px-5 py-4 pr-12 rounded-2xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#43937c]/20 focus:border-[#43937c] transition-all text-sm font-bold text-black placeholder:text-slate-300"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -238,7 +242,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 {isLoading ? (
                   <Loader2 className="animate-spin" size={20} />
                 ) : (
-                  "Login Now"
+                  t("login.signIn")
                 )}
               </button>
             </form>

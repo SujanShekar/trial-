@@ -82,6 +82,8 @@ model Case {
   biometricError String?  @map("biometric_error")
   biometricAttempts Int   @default(0) @map("biometric_attempts")
   biometricUpdatedAt DateTime? @map("biometric_updated_at")
+  qrCodeDataUrl String?  @map("qr_code_data_url")
+  intakeStage String     @default("complete") @map("intake_stage")
   createdAt   DateTime   @default(now()) @map("created_at")
 
   reporter    User?      @relation("ReportedBy", fields: [reportedById], references: [id])

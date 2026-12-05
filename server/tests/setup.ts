@@ -12,7 +12,7 @@ jest.mock('../db', () => ({
 }));
 
 export const prismaMock = prisma as unknown as DeepMockProxy<PrismaClient>;
-export const authHeader = (role: 'Admin' | 'Doctor' | 'Data Entry' = 'Admin', userId = `${role.toLowerCase().replace(' ', '-')}-1`) => ({
+export const authHeader = (role: 'Admin' | 'Doctor' | 'Data Entry' | 'Driver' = 'Admin', userId = `${role.toLowerCase().replace(' ', '-')}-1`) => ({
   Authorization: `Bearer ${issueAuthToken(userId, role)}`,
 });
 

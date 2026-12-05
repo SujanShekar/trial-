@@ -21,6 +21,49 @@ import { useAppContext } from '../context/AppContext';
 import { Case, CaseStatus } from '../types';
 import { uploadFile, base64ToFile } from '../lib/storage';
 
+const clearPlaceholder = (val?: string) => {
+  const trimmed = (val || '').trim();
+  return trimmed === 'N/A' ? '' : trimmed;
+};
+
+const parseCaseDescription = (raw?: string) => {
+  const text = raw || '';
+  const lines = text.split(/\r?\n/);
+  let age = '';
+  let gender = '';
+  let compName = '';
+  let compPhone = '';
+  let compAddress = '';
+  const bodyLines: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^Age:\s*/i.test(trimmed)) {
+      age = clearPlaceholder(trimmed.replace(/^Age:\s*/i, ''));
+    } else if (/^Gender:\s*/i.test(trimmed)) {
+      gender = clearPlaceholder(trimmed.replace(/^Gender:\s*/i, ''));
+    } else if (/^Rescue Date\/Time:\s*/i.test(trimmed)) {
+      continue;
+    } else if (/^Reporter:\s*/i.test(trimmed)) {
+      const rest = trimmed.replace(/^Reporter:\s*/i, '');
+      const match = rest.match(/^(.*?)\s*\((\d+)\)\s*$/);
+      if (match) {
+        compName = clearPlaceholder(match[1]);
+        compPhone = clearPlaceholder(match[2]);
+      } else {
+        compName = clearPlaceholder(rest);
+      }
+    } else if (/^Reporter Address:\s*/i.test(trimmed)) {
+      compAddress = clearPlaceholder(trimmed.replace(/^Reporter Address:\s*/i, ''));
+    } else {
+      bodyLines.push(line);
+    }
+  }
+
+  const notes = clearPlaceholder(bodyLines.join('\n').trim());
+  return { age, gender, compName, compPhone, compAddress, notes };
+};
+
 const EditCasePage: React.FC = () => {
   const { caseId } = useParams();
   const navigate = useNavigate();
@@ -64,19 +107,21 @@ const EditCasePage: React.FC = () => {
           const titleParts = foundCase.title.split(' - ');
           const caseNumber = foundCase.caseNumber || titleParts[1] || '';
           const animalTypeRaw = titleParts[0]?.split(' ')[0] || 'Dog';
+          const parsed = parseCaseDescription(foundCase.description);
+          const isFieldReported = foundCase.intakeStage === 'field_reported';
 
           setFormData({
             caseNumber: caseNumber,
             dateTime: foundCase.createdAt || '',
-            location: foundCase.location,
-            compName: foundCase.reporter?.name || '',
-            compPhone: foundCase.reporter?.phone || '',
-            compAddress: foundCase.reporter?.address || '',
+            location: clearPlaceholder(foundCase.location),
+            compName: parsed.compName || clearPlaceholder(foundCase.reporter?.name),
+            compPhone: parsed.compPhone || clearPlaceholder(foundCase.reporter?.phone),
+            compAddress: parsed.compAddress || clearPlaceholder(foundCase.reporter?.address),
             animalType: ['Dog', 'Cat', 'Cow'].includes(animalTypeRaw) ? animalTypeRaw : 'Other',
             customAnimalType: ['Dog', 'Cat', 'Cow'].includes(animalTypeRaw) ? '' : animalTypeRaw,
-            age: 'Unknown',
-            gender: 'Male',
-            description: foundCase.description,
+            age: parsed.age || (isFieldReported ? '' : 'Unknown'),
+            gender: parsed.gender || (isFieldReported ? '' : 'Male'),
+            description: parsed.notes,
             status: foundCase.status as CaseStatus
           });
           setSelectedImage(foundCase.imageUrl || null);
@@ -124,12 +169,25 @@ const EditCasePage: React.FC = () => {
         }
       }
 
+      const composedDescription =
+        targetCase.intakeStage === 'field_reported' || formData.compName || formData.compPhone
+          ? [
+              `Age: ${formData.age || 'Unknown'}`,
+              `Gender: ${formData.gender || 'Unknown'}`,
+              '',
+              formData.description.trim(),
+              '',
+              `Reporter: ${formData.compName.trim()} (${formData.compPhone.trim()})`,
+              `Reporter Address: ${formData.compAddress.trim()}`,
+            ].join('\n')
+          : formData.description;
+
       const updatedCase: Case = {
         ...targetCase,
         caseNumber: formData.caseNumber.trim(),
         title: `${finalAnimalType} Rescue - ${formData.caseNumber}`,
         location: formData.location,
-        description: formData.description,
+        description: composedDescription,
         status: formData.status,
         imageUrl: finalImageUrl,
       };
@@ -205,6 +263,11 @@ const EditCasePage: React.FC = () => {
       </div>
 
       <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl shadow-slate-200/50 border border-slate-100">
+        {targetCase?.intakeStage === 'field_reported' && (
+          <div role="status" className="mb-8 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+            Awaiting clinical details — this case was reported from the field by a Driver. Complete the missing animal and clinical details below and save to mark intake complete.
+          </div>
+        )}
 
         {/* Section 1: Rescue Information */}
         <div className="space-y-8">
@@ -436,10 +499,12 @@ const EditCasePage: React.FC = () => {
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Estimated Age</label>
                 <div className="relative">
                   <select
+                    aria-label="Estimated Age"
                     className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black appearance-none"
                     value={formData.age}
                     onChange={e => setFormData({ ...formData, age: e.target.value })}
                   >
+                    <option value="">Select age...</option>
                     <option>Kitten/Puppy</option>
                     <option>Young</option>
                     <option>Adult</option>
@@ -464,6 +529,18 @@ const EditCasePage: React.FC = () => {
                   ))}
                 </div>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="edit-description" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Description / Look</label>
+              <textarea
+                id="edit-description"
+                rows={4}
+                placeholder="Markings, scars, color, or clinical assessment notes..."
+                className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-4 focus:ring-amber-500/5 focus:border-amber-500 focus:outline-none transition-all text-sm font-bold text-black"
+                value={formData.description}
+                onChange={e => setFormData({ ...formData, description: e.target.value })}
+              />
             </div>
 
             <div className="space-y-2">

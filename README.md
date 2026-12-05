@@ -4,20 +4,22 @@ A comprehensive portal for managing animal rescues, clinical cases, wildlife, in
 
 ## Features
 
-- **Rescue Management**: Track cases from reporting to clinical recovery.
+- **Rescue Management**: Track cases from field reporting to clinical recovery, including two-stage intake (`field_reported` by Drivers → `complete` by Doctors).
+- **Driver Field Intake & Kannada Support**: Mobile-first rescue reporting screen (`/field-report`) for ambulance drivers with an `English | ಕನ್ನಡ` toggle (`react-i18next` + locally bundled `@fontsource/noto-sans-kannada`).
 - **Dog Biometric Identification**: Synchronous nose & body video enrollment during dog intake/edit and photo-based dog matching (`Nose` / `Body`) via the local FastAPI biometric engine.
+- **QR Code Strips & Public Lookup**: Automatic generation of 2cm × 28cm URL-encoded QR strips (`qr_generator.py`), a Dashboard **QR** directory (`/qr`) with download/print, and a sanitized public read-only endpoint (`GET /api/public/cases/:caseNumber`).
 - **Wildlife Portal**: Specialized tracking for avian and exotic rescues.
 - **Inventory & Medical**: Real-time stock tracking for medicines and housekeeping supplies.
 - **ABC (Animal Birth Control)**: Manage sterilization programs and records.
 - **Donation Tracking**: Secure logging of financial support.
 - **Reports & Analytics**: Dashboard for census and trends.
-- **Secure Auth**: Role-based access control for Admins, Doctors, and Data Entry.
+- **Secure Auth**: Role-based access control for Admins, Doctors, Data Entry, and Drivers (deny-by-default).
 
 ## Tech Stack
 
-- **Frontend**: React 18, Vite, Tailwind CSS, Lucide Icons, Framer Motion.
+- **Frontend**: React 19, Vite, Tailwind CSS, `react-i18next`, `@fontsource/noto-sans-kannada`, Lucide Icons.
 - **Backend**: Node.js (Express), Prisma ORM, PostgreSQL.
-- **Biometrics Service**: Python (FastAPI, Uvicorn), PyTorch (`DNNetV3`), OpenCV, ONNX Runtime (`nose_detector.onnx`).
+- **Biometrics & QR Service**: Python (FastAPI, Uvicorn), PyTorch (`DNNetV3`), OpenCV, ONNX Runtime (`nose_detector.onnx`), `qrcode`, Pillow.
 - **Testing**: Jest, Supertest, React Testing Library.
 
 ## Getting Started
@@ -81,7 +83,7 @@ migrations and regenerate Prisma.
    ```
 4. Initialize the database:
    ```bash
-   npx prisma db push
+   npx prisma migrate deploy
    npx prisma generate
    npx prisma db seed
    ```
@@ -105,7 +107,7 @@ uvicorn api:app --host 127.0.0.1 --port 8000
 npm run dev
 ```
 
-The app will be available at `http://localhost:3000`.
+The app will be available at `http://localhost:8082`.
 
 ## Testing
 
@@ -137,16 +139,16 @@ npx jest --selectProjects client
 
 ## Project Structure
 
-- `server/`: Express backend modules and API routes.
-- `src/`: React frontend source code.
+- `server/`: Express backend modules and API routes (including `routes/publicCase.routes.ts` and `services/qr.ts`).
+- `src/`: React frontend source code (`locales/en.json`, `locales/kn.json`, `pages/DriverFieldReportPage.tsx`, `pages/QrCodesPage.tsx`, etc.).
 - `prisma/`: Database schema and migrations.
-- `vidog_pure_cosine_similarity/`: Local Python FastAPI biometric service (`api.py`, `checkpoints/`, `data/gallery_v2/`).
+- `vidog_pure_cosine_similarity/`: Local Python FastAPI biometric & QR service (`api.py`, `qr_generator.py`, `checkpoints/`, `data/gallery_v2/`).
 - `scripts/`: Maintenance & admin CLI utilities (including `delete-case.ts`).
 - `docs/`: Technical documentation ([Biometrics Integration](docs/BIOMETRICS_INTEGRATION.md), [Biometrics Technical Walkthrough](docs/BIOMETRICS_TECHNICAL_WALKTHROUGH.md)).
 - `metadata.json`: Application metadata and permissions.
 
 ## Security
 
-- **Data Sanitization**: Core utility used to strip relational/immutable fields before DB writes.
+- **Data Sanitization**: Core utility used to strip relational/immutable fields before DB writes, and strict allowlisting on `GET /api/public/cases/:caseNumber` to strip reporter PII.
 - **Mocking**: All tests use mocked database and APIs to ensure isolation.
-- **RBAC**: UI and API routes are restricted based on user roles (Admin, Doctor, Data Entry).
+- **RBAC**: UI and API routes are restricted based on user roles (`Admin`, `Doctor`, `Data Entry`, and `Driver`, where `Driver` is strictly limited to `POST /api/cases` field reports and own profile/password updates).

@@ -452,6 +452,7 @@ const AdminProfilesPage: React.FC = () => {
               <option value="Admin">Admin</option>
               <option value="Doctor">Doctor</option>
               <option value="Data Entry">Data Entry</option>
+              <option value="Driver">Driver</option>
             </select>
 
             {errors.role && (
